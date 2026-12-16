@@ -1,0 +1,421 @@
+{
+  "entities": {
+    "WordPack": {
+      "title": "WordPack",
+      "description": "A user-created custom list of words or code snippets for typing practice.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display title of the custom word or snippet pack (1-50 chars)."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["WORDS", "CODE"],
+          "description": "Whether items are single words or code snippets."
+        },
+        "items": {
+          "type": "array",
+          "description": "1 to 200 non-empty words or code snippets (each 1-80 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every write via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "kind", "items", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public top score record per player and game mode on the global leaderboard (no PII).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated player UID owning this entry."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public player display name shown on the leaderboard (1-40 chars)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["NORMAL", "VERY_FAST"],
+          "description": "Game mode for this leaderboard entry."
+        },
+        "letters": {
+          "type": "integer",
+          "description": "Correct letters typed in the run (0-5000)."
+        },
+        "wpm": {
+          "type": "integer",
+          "description": "Words per minute achieved (0-500)."
+        },
+        "accuracy": {
+          "type": "integer",
+          "description": "Accuracy percentage (0-100)."
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["S", "A", "B", "C", "D", "F"],
+          "description": "Final grade earned."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "es", "fr", "de", "it", "pt"],
+          "description": "Language code used during the run."
+        },
+        "custom": {
+          "type": "boolean",
+          "description": "Whether non-default timing or grade cutoffs were used."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every write via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "mode",
+        "letters",
+        "wpm",
+        "accuracy",
+        "grade",
+        "language",
+        "custom",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Immutable historical record of a completed typing run for WPM and accuracy trend charts.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["NORMAL", "VERY_FAST", "DAILY_CHALLENGE"],
+          "description": "Game mode played."
+        },
+        "wpm": {
+          "type": "integer",
+          "description": "Words per minute achieved (0-500)."
+        },
+        "accuracy": {
+          "type": "integer",
+          "description": "Accuracy percentage achieved (0-100)."
+        },
+        "letters": {
+          "type": "integer",
+          "description": "Correct letters typed (0-5000)."
+        },
+        "seconds": {
+          "type": "integer",
+          "description": "Duration of the run in seconds (0-600)."
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["S", "A", "B", "C", "D", "F"],
+          "description": "Grade earned."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "es", "fr", "de", "it", "pt"],
+          "description": "Language code used."
+        },
+        "custom": {
+          "type": "boolean",
+          "description": "Whether custom timing or grade settings were active."
+        },
+        "customPack": {
+          "type": "boolean",
+          "description": "Whether a custom word or code pack was active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded at completion via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "mode",
+        "wpm",
+        "accuracy",
+        "letters",
+        "seconds",
+        "grade",
+        "language",
+        "custom",
+        "customPack",
+        "createdAt"
+      ]
+    },
+    "UserStatsSummary": {
+      "title": "UserStatsSummary",
+      "description": "Aggregated lifetime typing statistics for a player stored at users/{userId}/stats/summary.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "totalGames": {
+          "type": "integer",
+          "description": "Total completed games played across all time."
+        },
+        "totalLetters": {
+          "type": "integer",
+          "description": "Total correct letters typed across all games."
+        },
+        "bestWpm": {
+          "type": "integer",
+          "description": "Historical best WPM achieved (0-500)."
+        },
+        "bestAccuracy": {
+          "type": "integer",
+          "description": "Historical best accuracy percentage (0-100)."
+        },
+        "bestLetters": {
+          "type": "integer",
+          "description": "Highest letters typed in a single run (0-5000)."
+        },
+        "sumWpm": {
+          "type": "integer",
+          "description": "Cumulative WPM across all games for exact lifetime average."
+        },
+        "sumAccuracy": {
+          "type": "integer",
+          "description": "Cumulative accuracy across all games for exact lifetime average."
+        },
+        "normalGames": {
+          "type": "integer",
+          "description": "Total Normal mode games played."
+        },
+        "veryFastGames": {
+          "type": "integer",
+          "description": "Total Very Fast mode games played."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when stats summary was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest recorded game."
+        }
+      },
+      "required": [
+        "userId",
+        "totalGames",
+        "totalLetters",
+        "bestWpm",
+        "bestAccuracy",
+        "bestLetters",
+        "sumWpm",
+        "sumAccuracy",
+        "normalGames",
+        "veryFastGames",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyChallengeProgress": {
+      "title": "DailyChallengeProgress",
+      "description": "Per-user Daily Challenge streak, unlocked milestone badges, and extra streak reward points stored at users/{userId}/daily_challenge/progress.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "currentStreak": {
+          "type": "integer",
+          "description": "Current consecutive daily challenge streak in days."
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "Longest consecutive daily challenge streak in days."
+        },
+        "totalCompleted": {
+          "type": "integer",
+          "description": "Total unique days on which Daily Challenge was completed."
+        },
+        "totalRewardPoints": {
+          "type": "integer",
+          "description": "Cumulative extra streak reward points earned across daily challenges."
+        },
+        "lastCompletedDate": {
+          "type": "string",
+          "description": "Calendar date key (YYYY-MM-DD) of the most recent daily completion."
+        },
+        "lastThemeTitle": {
+          "type": "string",
+          "description": "Theme title of the most recent completed daily challenge."
+        },
+        "lastRewardEarned": {
+          "type": "integer",
+          "description": "Total reward points earned in the latest daily challenge run."
+        },
+        "unlockedBadges": {
+          "type": "array",
+          "description": "List of streak milestone badge identifiers earned by the player."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when daily challenge progress was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest daily challenge completion."
+        }
+      },
+      "required": [
+        "userId",
+        "currentStreak",
+        "bestStreak",
+        "totalCompleted",
+        "totalRewardPoints",
+        "lastCompletedDate",
+        "lastThemeTitle",
+        "lastRewardEarned",
+        "unlockedBadges",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyChallengeRun": {
+      "title": "DailyChallengeRun",
+      "description": "Per-day Daily Challenge score and extra streak reward breakdown stored at users/{userId}/daily_runs/{dateKey}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Calendar date key (YYYY-MM-DD) matching document ID."
+        },
+        "themeTitle": {
+          "type": "string",
+          "description": "Daily challenge theme title."
+        },
+        "letters": {
+          "type": "integer",
+          "description": "Correct letters typed (0-5000)."
+        },
+        "wpm": {
+          "type": "integer",
+          "description": "Words per minute achieved (0-500)."
+        },
+        "accuracy": {
+          "type": "integer",
+          "description": "Accuracy percentage (0-100)."
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["S", "A", "B", "C", "D", "F"],
+          "description": "Final grade earned."
+        },
+        "streakCountHit": {
+          "type": "integer",
+          "description": "Number of in-run streak triggers achieved."
+        },
+        "streakBonusPoints": {
+          "type": "integer",
+          "description": "Extra streak points earned from in-run streak triggers."
+        },
+        "streakMultiplierBonus": {
+          "type": "integer",
+          "description": "Extra points awarded from consecutive daily streak multiplier and pack completion."
+        },
+        "totalRewardPoints": {
+          "type": "integer",
+          "description": "Total extra streak reward points earned for this daily run."
+        },
+        "completedAllWords": {
+          "type": "boolean",
+          "description": "Whether the player typed all preset items in the daily challenge."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of first completion for this date."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the best daily run update."
+        }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "themeTitle",
+        "letters",
+        "wpm",
+        "accuracy",
+        "grade",
+        "streakCountHit",
+        "streakBonusPoints",
+        "streakMultiplierBonus",
+        "totalRewardPoints",
+        "completedAllWords",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/word_packs/{packId}": {
+      "schema": { "$ref": "#/entities/WordPack" },
+      "description": "Private user-owned custom word and code snippet packs."
+    },
+    "/users/{userId}/game_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/GameSession" },
+      "description": "Private per-user completed game history for accuracy and WPM trend analysis."
+    },
+    "/users/{userId}/stats/{statId}": {
+      "schema": { "$ref": "#/entities/UserStatsSummary" },
+      "description": "Private aggregated lifetime statistics document (statId = 'summary')."
+    },
+    "/users/{userId}/daily_challenge/{docId}": {
+      "schema": { "$ref": "#/entities/DailyChallengeProgress" },
+      "description": "Private daily challenge streak, badges, and reward summary (docId = 'progress')."
+    },
+    "/users/{userId}/daily_runs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyChallengeRun" },
+      "description": "Private per-day daily challenge completion records and extra streak rewards."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Global leaderboard scores readable by authenticated players and writable only by the owning player."
+    }
+  }
+}

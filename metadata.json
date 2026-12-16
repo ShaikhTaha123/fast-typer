@@ -1,0 +1,6 @@
+{
+  "name": "Fast Typer",
+  "description": "Offline mobile-first typing speed game with 6 languages, streak bonuses, custom settings, and synthesized audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
