@@ -46,6 +46,7 @@ class GameStorage(context: Context) {
         const val KEY_LAST_WELCOMED_UID = "ft_last_welcomed_uid"
         const val KEY_LAST_STREAK_NOTIFIED_DATE = "ft_last_streak_notified_date"
         const val KEY_LAST_INACTIVITY_NOTIFIED_DATE = "ft_last_inactivity_notified_date"
+        const val KEY_APP_CUSTOMIZATION = "ft_app_customization"
     }
 
     fun getLanguage(): AppLanguage = try {
@@ -96,6 +97,19 @@ class GameStorage(context: Context) {
     fun setClickSoundProfile(profile: ClickSoundProfile) {
         try {
             prefs.edit().putString(KEY_CLICK_SOUND_PROFILE, profile.name).apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun getCustomization(): AppCustomization = try {
+        AppCustomization.fromJsonString(prefs.getString(KEY_APP_CUSTOMIZATION, null))
+    } catch (_: Throwable) {
+        AppCustomization.DEFAULT
+    }
+
+    fun setCustomization(customization: AppCustomization) {
+        try {
+            prefs.edit().putString(KEY_APP_CUSTOMIZATION, customization.sanitized().toJsonString()).apply()
         } catch (_: Throwable) {
         }
     }

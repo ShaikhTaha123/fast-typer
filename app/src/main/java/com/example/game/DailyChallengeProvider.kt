@@ -187,6 +187,28 @@ object DailyChallengeProvider {
         }
     }
 
+    fun isSameLocalDay(timestampMs: Long, dateKey: String): Boolean {
+        if (dateKey.length != 10) return false
+        return todayDateKey(timestampMs) == dateKey
+    }
+
+    fun isBeforeLocalDay(timestampMs: Long, todayDateKey: String): Boolean {
+        if (todayDateKey.length != 10) return false
+        return todayDateKey(timestampMs) < todayDateKey
+    }
+
+    fun millisUntilNextMidnight(nowMs: Long = System.currentTimeMillis()): Long {
+        val cal = Calendar.getInstance(Locale.US).apply {
+            timeInMillis = nowMs
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return (cal.timeInMillis - nowMs).coerceAtLeast(1_000L)
+    }
+
     fun presetForDate(
         dateKey: String,
         @Suppress("UNUSED_PARAMETER") language: AppLanguage = AppLanguage.EN

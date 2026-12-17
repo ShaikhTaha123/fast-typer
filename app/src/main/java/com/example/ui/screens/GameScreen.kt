@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -35,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,14 +73,16 @@ import com.example.game.UiStrings
 import com.example.ui.components.AnimatedIconButton
 import com.example.ui.components.GameCard
 import com.example.ui.components.interactiveBounceClickable
-import com.example.ui.components.rememberPulseScale
+import com.example.ui.components.rememberPulseScaleState
 import com.example.ui.theme.CorrectGreen
-import com.example.ui.theme.FredokaFontFamily
+import com.example.ui.theme.LocalAppCustomization
+import com.example.ui.theme.LocalPageFontFamily
 import com.example.ui.theme.PendingGrey
 import com.example.ui.theme.PrimaryYellow
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.TextOnBlue
 import com.example.ui.theme.WrongRed
+import com.example.ui.theme.resolvedTypingAccent
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 import kotlin.math.min
@@ -93,6 +95,8 @@ fun GameScreen(
     onPause: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pageFont = LocalPageFontFamily.current
+    val typingAccent = LocalAppCustomization.current.resolvedTypingAccent()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -112,17 +116,15 @@ fun GameScreen(
         onPause()
     }
 
-    // Manage IME focus when phase changes
-    LaunchedEffect(game.phase) {
-        when (game.phase) {
-            GamePhase.COUNTDOWN, GamePhase.PLAYING -> {
-                delay(80L)
-                focusInput()
-            }
-            GamePhase.PAUSED, GamePhase.OVER -> {
-                focusManager.clearFocus(force = true)
-                keyboardController?.hide()
-            }
+    // Manage IME focus when switching between active play and paused/over states
+    val isInputActive = game.phase == GamePhase.COUNTDOWN || game.phase == GamePhase.PLAYING
+    LaunchedEffect(isInputActive) {
+        if (isInputActive) {
+            delay(80L)
+            focusInput()
+        } else {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
         }
     }
 
@@ -189,13 +191,13 @@ fun GameScreen(
         wholeSeconds >= 5 -> PrimaryYellow
         else -> WrongRed
     }
-    val pulseScale = rememberPulseScale(active = game.phase == GamePhase.PLAYING && wholeSeconds < 5)
+    val pulseScaleState = rememberPulseScaleState(active = game.phase == GamePhase.PLAYING && wholeSeconds < 5)
+    val showBonus by remember { derivedStateOf { bonusAlpha.value > 0.01f } }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .safeDrawingPadding()
-            .imePadding()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -288,8 +290,9 @@ fun GameScreen(
                     modifier = Modifier
                         .size(140.dp)
                         .graphicsLayer {
-                            scaleX = pulseScale
-                            scaleY = pulseScale
+                            val scale = pulseScaleState.value
+                            scaleX = scale
+                            scaleY = scale
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -327,7 +330,7 @@ fun GameScreen(
                     Text(
                         text = wholeSeconds.toString(),
                         style = TextStyle(
-                            fontFamily = FredokaFontFamily,
+                            fontFamily = pageFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = 44.sp,
                             color = TextOnBlue
@@ -336,7 +339,7 @@ fun GameScreen(
                     )
                 }
 
-                if (bonusAlpha.value > 0.01f) {
+                if (showBonus) {
                     val bonusLabel = if (game.isDailyChallenge && game.lastBonusPoints > 0) {
                         "+${game.lastBonusSeconds}${strings.secondsSuffix} · +${game.lastBonusPoints}★"
                     } else {
@@ -345,7 +348,7 @@ fun GameScreen(
                     Text(
                         text = bonusLabel,
                         style = TextStyle(
-                            fontFamily = FredokaFontFamily,
+                            fontFamily = pageFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = if (game.isDailyChallenge) 22.sp else 26.sp,
                             color = PrimaryYellow
@@ -411,7 +414,7 @@ fun GameScreen(
                                 Text(
                                     text = countLabel,
                                     style = TextStyle(
-                                        fontFamily = FredokaFontFamily,
+                                        fontFamily = pageFont,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 52.sp,
                                         color = TextDark
@@ -425,13 +428,13 @@ fun GameScreen(
                                     textAlign = TextAlign.Center
                                 )
                             } else {
-                                val annotated = remember(game.word, game.typed, game.isCodePack) {
-                                    buildWordAnnotatedString(game.word, game.typed, game.isCodePack)
+                                val annotated = remember(game.word, game.typed, game.isCodePack, typingAccent) {
+                                    buildWordAnnotatedString(game.word, game.typed, game.isCodePack, typingAccent)
                                 }
                                 Text(
                                     text = annotated,
                                     style = TextStyle(
-                                        fontFamily = FredokaFontFamily,
+                                        fontFamily = pageFont,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = if (game.isCodePack && wordLen > 18) 22.sp else computedFontSize.sp,
                                         letterSpacing = if (game.isCodePack) 0.5.sp else 1.5.sp
@@ -455,7 +458,7 @@ fun GameScreen(
                 Text(
                     text = if (game.phase == GamePhase.COUNTDOWN) "" else game.nextWord,
                     style = TextStyle(
-                        fontFamily = FredokaFontFamily,
+                        fontFamily = pageFont,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = if (game.isCodePack && game.nextWord.length > 22) 16.sp else 24.sp,
                         color = TextOnBlue.copy(alpha = 0.5f)
@@ -486,14 +489,15 @@ fun GameScreen(
 private fun buildWordAnnotatedString(
     word: String,
     typedIndex: Int,
-    isCodePack: Boolean
+    isCodePack: Boolean,
+    correctColor: Color = CorrectGreen
 ): AnnotatedString {
     return buildAnnotatedString {
         word.forEachIndexed { idx, ch ->
             val displayChar = if (isCodePack && ch == ' ' && idx == typedIndex) '␣' else ch
             when {
                 idx < typedIndex -> {
-                    withStyle(SpanStyle(color = CorrectGreen)) {
+                    withStyle(SpanStyle(color = correctColor)) {
                         append(displayChar)
                     }
                 }

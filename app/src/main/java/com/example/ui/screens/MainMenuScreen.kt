@@ -34,11 +34,11 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -58,20 +59,53 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.AppLanguage
 import com.example.game.BestScore
+import com.example.game.ButtonTarget
+import com.example.game.CustomizationValidator
 import com.example.game.Mode
 import com.example.game.UiStrings
 import com.example.ui.components.PrimaryGameButton
 import com.example.ui.components.SecondaryGameButton
+import com.example.ui.components.StudioCustomizeButton
 import com.example.ui.components.interactiveBounceClickable
-import com.example.ui.components.rememberBounceOffsetY
+import com.example.ui.components.rememberBounceOffsetYState
 import com.example.ui.theme.CardWhite
-import com.example.ui.theme.FredokaFontFamily
+import com.example.ui.theme.LocalAppCustomization
+import com.example.ui.theme.LocalPageFontFamily
 import com.example.ui.theme.LockedDarkGrey
 import com.example.ui.theme.LockedGrey
 import com.example.ui.theme.PrimaryYellow
-import com.example.ui.theme.TextDark
 import com.example.ui.theme.TextOnBlue
 import com.example.ui.theme.TitleShadowBlue
+import com.example.ui.theme.autoContrastContentColor
+import com.example.ui.theme.toComposeColor
+
+private val DevChipShape = RoundedCornerShape(999.dp)
+private val DevChipBgBrush = Brush.horizontalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.24f),
+        Color(0xFF0F172A).copy(alpha = 0.36f)
+    )
+)
+private val DevChipBorderBrush = Brush.horizontalGradient(
+    colors = listOf(
+        PrimaryYellow.copy(alpha = 0.90f),
+        Color.White.copy(alpha = 0.55f)
+    )
+)
+private val PlaqueShape20 = RoundedCornerShape(20.dp)
+private val PlaqueBgBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.18f),
+        Color(0xFF0A192F).copy(alpha = 0.24f)
+    )
+)
+private val PlaqueShimmerColors = listOf(
+    Color.Transparent,
+    Color.White.copy(alpha = 0.10f),
+    Color.White.copy(alpha = 0.28f),
+    Color.White.copy(alpha = 0.10f),
+    Color.Transparent
+)
 
 @Composable
 fun MainMenuScreen(
@@ -82,6 +116,7 @@ fun MainMenuScreen(
     bestVeryFast: BestScore?,
     activePackName: String?,
     lockedShakeCounter: Int,
+    onOpenCustomizeStudio: () -> Unit,
     onOpenDeveloperProfile: () -> Unit,
     onStartMode: (Mode) -> Unit,
     onLockedTap: () -> Unit,
@@ -94,7 +129,9 @@ fun MainMenuScreen(
     onClearActivePack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bounceY = rememberBounceOffsetY()
+    val customization = LocalAppCustomization.current
+    val pageFont = LocalPageFontFamily.current
+    val bounceYState = rememberBounceOffsetYState()
     val lockedShake = remember { Animatable(0f) }
 
     LaunchedEffect(lockedShakeCounter) {
@@ -117,9 +154,17 @@ fun MainMenuScreen(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val devChipShape = RoundedCornerShape(999.dp)
+            StudioCustomizeButton(
+                onClick = onOpenCustomizeStudio,
+                contentDescription = strings.customizeStudioDesc
+            )
+            val devOverrideColor = customization.buttonColorOverrides[ButtonTarget.DEV.id]
+                ?.toComposeColor(PrimaryYellow)
+            val devContentColor = devOverrideColor?.autoContrastContentColor() ?: TextOnBlue
+            val devIconTint = devOverrideColor?.autoContrastContentColor() ?: PrimaryYellow
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -133,24 +178,25 @@ fun MainMenuScreen(
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(devChipShape)
-                        .background(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.24f),
-                                    Color(0xFF0F172A).copy(alpha = 0.36f)
-                                )
-                            )
-                        )
-                        .border(
-                            width = 1.25.dp,
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    PrimaryYellow.copy(alpha = 0.90f),
-                                    Color.White.copy(alpha = 0.55f)
-                                )
-                            ),
-                            shape = devChipShape
+                        .clip(DevChipShape)
+                        .then(
+                            if (devOverrideColor != null) {
+                                Modifier
+                                    .background(devOverrideColor)
+                                    .border(
+                                        width = 1.25.dp,
+                                        color = devContentColor.copy(alpha = 0.35f),
+                                        shape = DevChipShape
+                                    )
+                            } else {
+                                Modifier
+                                    .background(brush = DevChipBgBrush)
+                                    .border(
+                                        width = 1.25.dp,
+                                        brush = DevChipBorderBrush,
+                                        shape = DevChipShape
+                                    )
+                            }
                         )
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -159,7 +205,7 @@ fun MainMenuScreen(
                     Icon(
                         imageVector = Icons.Rounded.Code,
                         contentDescription = strings.devButtonLabel,
-                        tint = PrimaryYellow,
+                        tint = devIconTint,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -167,7 +213,7 @@ fun MainMenuScreen(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.6.sp,
-                        color = TextOnBlue
+                        color = devContentColor
                     )
                 }
             }
@@ -179,7 +225,7 @@ fun MainMenuScreen(
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .graphicsLayer { translationY = bounceY.dp.toPx() },
+                .graphicsLayer { translationY = bounceYState.value.dp.toPx() },
             contentAlignment = Alignment.Center
         ) {
             MenuKeyboardIcon(modifier = Modifier.size(64.dp))
@@ -192,7 +238,7 @@ fun MainMenuScreen(
             Text(
                 text = strings.title,
                 style = TextStyle(
-                    fontFamily = FredokaFontFamily,
+                    fontFamily = pageFont,
                     fontWeight = FontWeight.Bold,
                     fontSize = 44.sp,
                     letterSpacing = 1.sp,
@@ -204,7 +250,7 @@ fun MainMenuScreen(
             Text(
                 text = strings.title,
                 style = TextStyle(
-                    fontFamily = FredokaFontFamily,
+                    fontFamily = pageFont,
                     fontWeight = FontWeight.Bold,
                     fontSize = 44.sp,
                     letterSpacing = 1.sp,
@@ -225,12 +271,15 @@ fun MainMenuScreen(
                     text = "${strings.activePackPrefix}: $activePackName ✕",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
-                    color = TextDark
+                    color = LocalContentColor.current
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(18.dp))
+
+        val isDailyCustomColor = customization.buttonHexFor(ButtonTarget.DAILY) !=
+            CustomizationValidator.DEFAULT_SECONDARY_HEX
 
         // Buttons stack, 12dp gap
         Column(
@@ -240,6 +289,7 @@ fun MainMenuScreen(
             PrimaryGameButton(
                 onClick = { onStartMode(Mode.NORMAL) },
                 minHeight = 64.dp,
+                buttonTarget = ButtonTarget.PLAY,
                 modifier = Modifier.testTag("play_button")
             ) {
                 Text(
@@ -247,7 +297,7 @@ fun MainMenuScreen(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     fontSize = 24.sp,
-                    color = TextDark
+                    color = LocalContentColor.current
                 )
             }
 
@@ -256,8 +306,9 @@ fun MainMenuScreen(
                     if (badgeUnlocked) onStartMode(Mode.VERY_FAST) else onLockedTap()
                 },
                 minHeight = 56.dp,
-                containerColor = if (badgeUnlocked) MaterialTheme.colorScheme.primary else LockedGrey,
-                contentColor = if (badgeUnlocked) TextDark else LockedDarkGrey,
+                buttonTarget = ButtonTarget.VERY_FAST,
+                containerColor = if (badgeUnlocked) null else LockedGrey,
+                contentColor = if (badgeUnlocked) null else LockedDarkGrey,
                 modifier = Modifier
                     .graphicsLayer { translationX = lockedShake.value.dp.toPx() }
                     .testTag("very_fast_button")
@@ -276,19 +327,20 @@ fun MainMenuScreen(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = if (badgeUnlocked) TextDark else LockedDarkGrey
+                    color = if (badgeUnlocked) LocalContentColor.current else LockedDarkGrey
                 )
             }
 
             SecondaryGameButton(
                 onClick = onOpenDailyChallenge,
                 minHeight = 56.dp,
+                buttonTarget = ButtonTarget.DAILY,
                 modifier = Modifier.testTag("daily_challenge_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.LocalFireDepartment,
                     contentDescription = strings.dailyChallenge,
-                    tint = Color(0xFFFF7043),
+                    tint = if (isDailyCustomColor) LocalContentColor.current else Color(0xFFFF7043),
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -297,13 +349,14 @@ fun MainMenuScreen(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = TextDark
+                    color = LocalContentColor.current
                 )
             }
 
             SecondaryGameButton(
                 onClick = onOpenLanguage,
                 minHeight = 56.dp,
+                buttonTarget = ButtonTarget.LANGUAGE,
                 modifier = Modifier.testTag("language_button")
             ) {
                 Text(
@@ -311,13 +364,14 @@ fun MainMenuScreen(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
-                    color = TextDark
+                    color = LocalContentColor.current
                 )
             }
 
             SecondaryGameButton(
                 onClick = onOpenSettings,
                 minHeight = 56.dp,
+                buttonTarget = ButtonTarget.SETTINGS,
                 modifier = Modifier.testTag("settings_button")
             ) {
                 Text(
@@ -325,7 +379,7 @@ fun MainMenuScreen(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = TextDark
+                    color = LocalContentColor.current
                 )
             }
 
@@ -336,6 +390,7 @@ fun MainMenuScreen(
                 SecondaryGameButton(
                     onClick = onOpenWordPacks,
                     minHeight = 56.dp,
+                    buttonTarget = ButtonTarget.WORD_PACKS,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("word_packs_button")
@@ -344,7 +399,7 @@ fun MainMenuScreen(
                         text = strings.wordPacks,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark,
+                        color = LocalContentColor.current,
                         maxLines = 1
                     )
                 }
@@ -352,6 +407,7 @@ fun MainMenuScreen(
                 SecondaryGameButton(
                     onClick = onOpenLeaderboard,
                     minHeight = 56.dp,
+                    buttonTarget = ButtonTarget.LEADERBOARD,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("leaderboard_button")
@@ -360,7 +416,7 @@ fun MainMenuScreen(
                         text = strings.leaderboard,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark,
+                        color = LocalContentColor.current,
                         maxLines = 1
                     )
                 }
@@ -369,12 +425,13 @@ fun MainMenuScreen(
             SecondaryGameButton(
                 onClick = onOpenStatistics,
                 minHeight = 56.dp,
+                buttonTarget = ButtonTarget.STATISTICS,
                 modifier = Modifier.testTag("statistics_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Insights,
                     contentDescription = strings.statistics,
-                    tint = TextDark,
+                    tint = LocalContentColor.current,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -383,7 +440,7 @@ fun MainMenuScreen(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = TextDark
+                    color = LocalContentColor.current
                 )
             }
         }
@@ -414,7 +471,7 @@ private fun PersonalBestGlassPlaque(
     modifier: Modifier = Modifier
 ) {
     val shimmerTransition = rememberInfiniteTransition(label = "best_score_shimmer")
-    val shimmerProgress by shimmerTransition.animateFloat(
+    val shimmerProgressState = shimmerTransition.animateFloat(
         initialValue = -0.45f,
         targetValue = 1.45f,
         animationSpec = infiniteRepeatable(
@@ -428,7 +485,7 @@ private fun PersonalBestGlassPlaque(
         ),
         label = "shimmer_sweep"
     )
-    val borderGlowAlpha by shimmerTransition.animateFloat(
+    val borderGlowAlphaState = shimmerTransition.animateFloat(
         initialValue = 0.24f,
         targetValue = 0.48f,
         animationSpec = infiniteRepeatable(
@@ -438,49 +495,44 @@ private fun PersonalBestGlassPlaque(
         label = "border_glow"
     )
 
-    val shape = RoundedCornerShape(20.dp)
     Box(
         modifier = modifier
-            .clip(shape)
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.18f),
-                        Color(0xFF0A192F).copy(alpha = 0.24f)
-                    )
-                )
-            )
-            .border(
-                width = 1.25.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = borderGlowAlpha),
-                        PrimaryYellow.copy(alpha = borderGlowAlpha * 0.85f),
-                        Color.White.copy(alpha = 0.16f)
-                    )
-                ),
-                shape = shape
-            )
+            .clip(PlaqueShape20)
+            .background(brush = PlaqueBgBrush)
             .drawWithContent {
                 drawContent()
-                val p = shimmerProgress
+                val p = shimmerProgressState.value
                 if (p in -0.44f..1.44f) {
                     val bandWidth = size.width * 0.34f
                     val centerX = p * size.width
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.10f),
-                                Color.White.copy(alpha = 0.28f),
-                                Color.White.copy(alpha = 0.10f),
-                                Color.Transparent
-                            ),
+                            colors = PlaqueShimmerColors,
                             start = Offset(centerX - bandWidth, 0f),
                             end = Offset(centerX + bandWidth, size.height)
                         )
                     )
                 }
+                val glowAlpha = borderGlowAlphaState.value
+                val strokePx = 1.25.dp.toPx()
+                val halfStroke = strokePx / 2f
+                val cornerPx = (20.dp.toPx() - halfStroke).coerceAtLeast(0f)
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = glowAlpha),
+                            PrimaryYellow.copy(alpha = glowAlpha * 0.85f),
+                            Color.White.copy(alpha = 0.16f)
+                        )
+                    ),
+                    topLeft = Offset(halfStroke, halfStroke),
+                    size = Size(
+                        (size.width - strokePx).coerceAtLeast(0f),
+                        (size.height - strokePx).coerceAtLeast(0f)
+                    ),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    style = Stroke(width = strokePx)
+                )
             }
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {

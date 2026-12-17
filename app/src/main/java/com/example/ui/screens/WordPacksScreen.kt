@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -65,12 +66,15 @@ import com.example.ui.components.SecondaryGameButton
 import com.example.ui.components.interactiveBounceClickable
 import com.example.ui.theme.BlueGradientTop
 import com.example.ui.theme.CorrectGreen
+import com.example.ui.theme.LocalAppCustomization
 import com.example.ui.theme.PendingGrey
 import com.example.ui.theme.PrimaryYellow
 import com.example.ui.theme.SecondaryBorder
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.TextOnBlue
 import com.example.ui.theme.WrongRed
+import com.example.ui.theme.autoContrastContentColor
+import com.example.ui.theme.resolvedPrimaryColor
 
 @Composable
 fun WordPacksScreen(
@@ -249,7 +253,7 @@ fun WordPacksScreen(
                                             text = strings.createPack,
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = TextDark
+                                            color = LocalContentColor.current
                                         )
                                     }
                                 }
@@ -453,10 +457,11 @@ private fun SelectPill(label: String, onClick: () -> Unit) {
             .interactiveBounceClickable(hoverScale = 1.06f, pressScale = 0.92f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
+        val accent = LocalAppCustomization.current.resolvedPrimaryColor()
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
-                .background(PrimaryYellow)
+                .background(accent)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -464,7 +469,7 @@ private fun SelectPill(label: String, onClick: () -> Unit) {
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = TextDark
+                color = accent.autoContrastContentColor()
             )
         }
     }
@@ -595,7 +600,7 @@ private fun WordPackEditorModal(
                     if (isSaving) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
-                            color = TextDark,
+                            color = LocalContentColor.current,
                             strokeWidth = 2.5.dp
                         )
                     } else {
@@ -603,7 +608,7 @@ private fun WordPackEditorModal(
                             text = strings.save,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = TextDark
+                            color = LocalContentColor.current
                         )
                     }
                 }
@@ -613,7 +618,7 @@ private fun WordPackEditorModal(
                         text = strings.cancel,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = LocalContentColor.current
                     )
                 }
             }
@@ -628,13 +633,14 @@ private fun KindChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalAppCustomization.current.resolvedPrimaryColor()
     val bgColor by animateColorAsState(
-        targetValue = if (selected) PrimaryYellow else Color.Transparent,
+        targetValue = if (selected) accent else Color.Transparent,
         animationSpec = tween(durationMillis = 180),
         label = "kind_chip_bg"
     )
     val labelColor by animateColorAsState(
-        targetValue = if (selected) TextDark else PendingGrey,
+        targetValue = if (selected) accent.autoContrastContentColor() else PendingGrey,
         animationSpec = tween(durationMillis = 180),
         label = "kind_chip_text"
     )

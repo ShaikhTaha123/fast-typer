@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,8 +42,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -67,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.AppLanguage
 import com.example.game.BestScore
+import com.example.game.ButtonTarget
 import com.example.game.ClickSoundProfile
 import com.example.game.Cutoffs
 import com.example.game.GameConfig
@@ -91,11 +96,14 @@ import com.example.ui.components.SecondaryGameButton
 import com.example.ui.components.VeryFastBadge
 import com.example.ui.components.interactiveBounceClickable
 import com.example.ui.theme.CorrectGreen
+import com.example.ui.theme.LocalAppCustomization
 import com.example.ui.theme.PendingGrey
 import com.example.ui.theme.PrimaryYellow
 import com.example.ui.theme.SecondaryBorder
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.WrongRed
+import com.example.ui.theme.autoContrastContentColor
+import com.example.ui.theme.resolvedPrimaryColor
 
 @Composable
 fun PauseOverlay(
@@ -132,18 +140,19 @@ fun PauseOverlay(
                         text = strings.resume,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = LocalContentColor.current
                     )
                 }
                 SecondaryGameButton(
                     onClick = onMenu,
+                    buttonTarget = ButtonTarget.MENU_BACK,
                     modifier = Modifier.testTag("pause_menu_button")
                 ) {
                     Text(
                         text = strings.menu,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = LocalContentColor.current
                     )
                 }
             }
@@ -206,11 +215,11 @@ fun LanguageModal(
                                 }
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (selected) PrimaryYellow.copy(alpha = 0.22f) else Color(0xFFF7F8FA)
+                                    if (selected) LocalAppCustomization.current.resolvedPrimaryColor().copy(alpha = 0.22f) else Color(0xFFF7F8FA)
                                 )
                                 .border(
                                     width = if (selected) 2.dp else 1.dp,
-                                    color = if (selected) PrimaryYellow else SecondaryBorder,
+                                    color = if (selected) LocalAppCustomization.current.resolvedPrimaryColor() else SecondaryBorder,
                                     shape = RoundedCornerShape(12.dp)
                                 )
                                 .padding(horizontal = 16.dp, vertical = 14.dp)
@@ -307,7 +316,7 @@ fun UnlockOverlay(
                         text = strings.ok,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = LocalContentColor.current
                     )
                 }
             }
@@ -592,6 +601,8 @@ fun SettingsModal(
                                 ClickSoundProfile.RETRO_DTMF -> strings.soundProfileRetroDtmf
                                 ClickSoundProfile.HI_PULSE -> strings.soundProfileHiPulse
                             }
+                            val chipAccent = LocalAppCustomization.current.resolvedPrimaryColor()
+                            val chipAccentContent = chipAccent.autoContrastContentColor()
                             Row(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -600,10 +611,10 @@ fun SettingsModal(
                                         draftSoundProfile = profile
                                         onPreviewClickSound(profile)
                                     }
-                                    .background(if (selected) PrimaryYellow else Color(0xFFF1F3F6))
+                                    .background(if (selected) chipAccent else Color(0xFFF1F3F6))
                                     .border(
                                         width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) TextDark.copy(alpha = 0.25f) else SecondaryBorder,
+                                        color = if (selected) chipAccentContent.copy(alpha = 0.25f) else SecondaryBorder,
                                         shape = RoundedCornerShape(12.dp)
                                     )
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -614,14 +625,14 @@ fun SettingsModal(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                                     contentDescription = label,
-                                    tint = if (selected) TextDark else PendingGrey,
+                                    tint = if (selected) chipAccentContent else PendingGrey,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (selected) TextDark else Color(0xFF424242)
+                                    color = if (selected) chipAccentContent else Color(0xFF424242)
                                 )
                             }
                         }
@@ -642,8 +653,8 @@ fun SettingsModal(
                         }
                     },
                     enabled = allValid,
-                    containerColor = if (allValid) PrimaryYellow else Color(0xFFE0E0E0),
-                    contentColor = if (allValid) TextDark else PendingGrey,
+                    containerColor = if (allValid) null else Color(0xFFE0E0E0),
+                    contentColor = if (allValid) null else PendingGrey,
                     modifier = Modifier.testTag("settings_save_button")
                 ) {
                     Text(
@@ -664,7 +675,7 @@ fun SettingsModal(
                         text = strings.resetToDefault,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = LocalContentColor.current
                     )
                 }
             }
@@ -712,13 +723,14 @@ private fun SettingsTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalAppCustomization.current.resolvedPrimaryColor()
     val bgColor by animateColorAsState(
-        targetValue = if (selected) PrimaryYellow else Color.Transparent,
+        targetValue = if (selected) accent else Color.Transparent,
         animationSpec = tween(durationMillis = 180),
         label = "settings_tab_bg"
     )
     val labelColor by animateColorAsState(
-        targetValue = if (selected) TextDark else PendingGrey,
+        targetValue = if (selected) accent.autoContrastContentColor() else PendingGrey,
         animationSpec = tween(durationMillis = 180),
         label = "settings_tab_text"
     )
@@ -947,13 +959,14 @@ fun LockedModeInfoModal(
                         onPlayNormal()
                     },
                     minHeight = 52.dp,
+                    buttonTarget = ButtonTarget.PLAY,
                     modifier = Modifier.testTag("play_normal_from_lock_button")
                 ) {
                     Text(
                         text = strings.playNormalNow,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = LocalContentColor.current
                     )
                 }
 
@@ -966,7 +979,7 @@ fun LockedModeInfoModal(
                         text = strings.gotIt,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = LocalContentColor.current
                     )
                 }
             }
@@ -1033,159 +1046,203 @@ fun ResultSharePreviewModal(
     }
 
     ModalScrimOverlay(onDismiss = onClose) {
-        GameCard(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("result_share_preview_modal"),
-            contentPadding = 18.dp
+                .systemBarsPadding()
         ) {
-            Column(
+            val isStory = selectedFormat == ShareImageFormat.STORY_9_16
+            val previewRatio = if (isStory) 9f / 16f else 1f
+            // Reserve space for header, ratio toggle, stage padding, caption, and share CTA so the
+            // preview stays strictly inside its slot and never overlaps neighboring controls.
+            val maxPreviewHeight = (maxHeight - 296.dp).coerceIn(
+                minimumValue = 176.dp,
+                maximumValue = if (isStory) 304.dp else 252.dp
+            )
+            val maxStageInnerWidth = (maxWidth - 56.dp).coerceAtLeast(120.dp)
+            val widthLimit = if (isStory) maxStageInnerWidth * 0.62f else maxStageInnerWidth * 0.82f
+            val heightAtWidthLimit = widthLimit / previewRatio
+            val (previewWidth, previewHeight) = if (heightAtWidthLimit <= maxPreviewHeight) {
+                widthLimit to heightAtWidthLimit
+            } else {
+                (maxPreviewHeight * previewRatio) to maxPreviewHeight
+            }
+
+            GameCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .testTag("result_share_preview_modal"),
+                contentPadding = 16.dp
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = strings.sharePreviewTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = TextDark
-                    )
-                    AnimatedIconButton(
-                        onClick = onClose,
-                        hoverHaloColor = TextDark.copy(alpha = 0.08f),
-                        pressHaloColor = TextDark.copy(alpha = 0.16f),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("share_preview_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = strings.closeDesc,
-                            tint = TextDark
-                        )
-                    }
-                }
-
-                // Story (9:16) vs Square (1:1) format switcher
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFF1F3F6))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SettingsTab(
-                        label = strings.storyFormatLabel,
-                        selected = selectedFormat == ShareImageFormat.STORY_9_16,
-                        onClick = {
-                            onButtonTap()
-                            selectedFormat = ShareImageFormat.STORY_9_16
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("share_format_story")
-                    )
-                    SettingsTab(
-                        label = strings.postFormatLabel,
-                        selected = selectedFormat == ShareImageFormat.SQUARE_1_1,
-                        onClick = {
-                            onButtonTap()
-                            selectedFormat = ShareImageFormat.SQUARE_1_1
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("share_format_square")
-                    )
-                }
-
-                // Rendered Image Card Preview
-                val previewRatio = if (selectedFormat == ShareImageFormat.STORY_9_16) 9f / 16f else 1f
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(if (selectedFormat == ShareImageFormat.STORY_9_16) 0.64f else 0.88f)
-                        .heightIn(max = 320.dp)
-                        .aspectRatio(previewRatio)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFFE9EEF5)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val bmp = previewBitmap
-                    if (bmp != null) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = strings.sharePreviewTitle,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        CircularProgressIndicator(color = PrimaryYellow)
-                    }
-                }
-
-                Text(
-                    text = strings.shareViaAppsHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PendingGrey,
-                    textAlign = TextAlign.Center
-                )
-
-                PrimaryGameButton(
-                    onClick = {
-                        val bmp = previewBitmap
-                        if (bmp != null && !isSharing) {
-                            onButtonTap()
-                            isSharing = true
-                            scope.launch {
-                                val uri = withContext(Dispatchers.IO) {
-                                    ResultShareImageGenerator.saveShareableImage(
-                                        context = context,
-                                        bitmap = bmp,
-                                        result = result,
-                                        format = selectedFormat
-                                    )
-                                }
-                                isSharing = false
-                                ResultShareImageGenerator.launchShareChooser(
-                                    context = context,
-                                    imageUri = uri,
-                                    result = result,
-                                    strings = strings
-                                )
-                            }
-                        }
-                    },
-                    enabled = previewBitmap != null && !isSharing,
-                    minHeight = 54.dp,
-                    modifier = Modifier.testTag("share_photo_action_button")
-                ) {
-                    if (isSharing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = TextDark,
-                            strokeWidth = 2.5.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = strings.shareNow,
-                            tint = TextDark,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = strings.shareNow,
-                            style = MaterialTheme.typography.labelLarge,
+                            text = strings.sharePreviewTitle,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = TextDark
                         )
+                        AnimatedIconButton(
+                            onClick = onClose,
+                            hoverHaloColor = TextDark.copy(alpha = 0.08f),
+                            pressHaloColor = TextDark.copy(alpha = 0.16f),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("share_preview_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = strings.closeDesc,
+                                tint = TextDark
+                            )
+                        }
+                    }
+
+                    // Story (9:16) vs Square (1:1) format switcher
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFE9EDF4))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        SettingsTab(
+                            label = strings.storyFormatLabel,
+                            selected = isStory,
+                            onClick = {
+                                onButtonTap()
+                                selectedFormat = ShareImageFormat.STORY_9_16
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("share_format_story")
+                        )
+                        SettingsTab(
+                            label = strings.postFormatLabel,
+                            selected = !isStory,
+                            onClick = {
+                                onButtonTap()
+                                selectedFormat = ShareImageFormat.SQUARE_1_1
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("share_format_square")
+                        )
+                    }
+
+                    // Framed preview stage keeping the exact 9:16 or 1:1 ratio clearly visible
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFF3F5F9))
+                            .border(1.dp, Color(0xFFE2E7F0), RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .size(width = previewWidth, height = previewHeight)
+                                .testTag("share_preview_image_container"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFFE2E7F0),
+                            shadowElevation = 6.dp
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val bmp = previewBitmap
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = strings.sharePreviewTitle,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    CircularProgressIndicator(
+                                        color = PrimaryYellow,
+                                        modifier = Modifier.size(28.dp),
+                                        strokeWidth = 3.dp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = strings.shareViaAppsHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PendingGrey,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+
+                    PrimaryGameButton(
+                        onClick = {
+                            val bmp = previewBitmap
+                            if (bmp != null && !isSharing) {
+                                onButtonTap()
+                                isSharing = true
+                                scope.launch {
+                                    val uri = withContext(Dispatchers.IO) {
+                                        ResultShareImageGenerator.saveShareableImage(
+                                            context = context,
+                                            bitmap = bmp,
+                                            result = result,
+                                            format = selectedFormat
+                                        )
+                                    }
+                                    isSharing = false
+                                    ResultShareImageGenerator.launchShareChooser(
+                                        context = context,
+                                        imageUri = uri,
+                                        result = result,
+                                        strings = strings
+                                    )
+                                }
+                            }
+                        },
+                        enabled = previewBitmap != null && !isSharing,
+                        minHeight = 52.dp,
+                        buttonTarget = ButtonTarget.SHARE,
+                        modifier = Modifier.testTag("share_photo_action_button")
+                    ) {
+                        if (isSharing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = LocalContentColor.current,
+                                strokeWidth = 2.5.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = strings.shareNow,
+                                tint = LocalContentColor.current,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.shareNow,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = LocalContentColor.current
+                            )
+                        }
                     }
                 }
             }

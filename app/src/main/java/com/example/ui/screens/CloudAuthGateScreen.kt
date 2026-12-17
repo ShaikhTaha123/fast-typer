@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.cloud.GoogleSignInButton
+import com.example.game.ButtonTarget
 import com.example.game.UiStrings
 import com.example.ui.components.AnimatedIconButton
 import com.example.ui.components.GameCard
@@ -125,12 +127,15 @@ fun CloudAuthGateScreen(
                     onAuthError = { msg -> authError = msg }
                 )
 
-                SecondaryGameButton(onClick = onBack) {
+                SecondaryGameButton(
+                    onClick = onBack,
+                    buttonTarget = ButtonTarget.MENU_BACK
+                ) {
                     Text(
                         text = strings.menu,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = LocalContentColor.current
                     )
                 }
             }

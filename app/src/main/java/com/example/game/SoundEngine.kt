@@ -10,11 +10,13 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.pow
@@ -49,6 +51,7 @@ class SoundEngine(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @OptIn(ExperimentalCoroutinesApi::class)
     private val toneDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val cleanupScope = CoroutineScope(SupervisorJob() + toneDispatcher)
 
     @Volatile
     var soundEnabled: Boolean = true
@@ -123,10 +126,11 @@ class SoundEngine(context: Context) {
     }
 
     fun warmUp() {
-        scope.launch {
-            synchronized(toneLock) {
-                ensureToneGeneratorLocked()
-            }
+        scope.launch(Dispatchers.Default) {
+            // Defer warm-up past initial window launch so audio HAL and waveform synthesis
+            // do not compete with the first rendered frame.
+            delay(500L)
+            if (released) return@launch
             clickPcmMap
             wordDonePcm
             errorPcm
@@ -137,45 +141,54 @@ class SoundEngine(context: Context) {
             gameOverPcm
             unlockPcm
             buttonTapPcm
+            if (released) return@launch
+            scope.launch(toneDispatcher) {
+                synchronized(toneLock) {
+                    ensureToneGeneratorLocked()
+                }
+            }
         }
     }
 
     fun click() {
         val profile = clickSoundProfile
-        playToneOrFallback(
-            profile.toneType,
-            profile.durationMs,
+        playToneOrFallback(profile.toneType, profile.durationMs) {
             clickPcmMap[profile] ?: clickPcmMap.getValue(ClickSoundProfile.CRISP_ACK)
-        )
+        }
     }
 
     fun previewClick(profile: ClickSoundProfile) {
-        playToneOrFallback(
-            profile.toneType,
-            profile.durationMs,
+        playToneOrFallback(profile.toneType, profile.durationMs) {
             clickPcmMap[profile] ?: clickPcmMap.getValue(ClickSoundProfile.CRISP_ACK)
-        )
+        }
     }
 
-    fun wordDone() = playPcm(wordDonePcm)
-    fun error() = playToneOrFallback(ToneGenerator.TONE_PROP_NACK, 150, errorPcm)
-    fun bonus() = playPcm(bonusPcm)
-    fun tick() = playPcm(tickPcm)
-    fun countdown(n: Int) = playPcm(if (n == 0) countdownGoPcm else countdownTickPcm)
-    fun gameOver() = playPcm(gameOverPcm)
-    fun unlock() = playPcm(unlockPcm)
-    fun buttonTap() = playPcm(buttonTapPcm)
+    fun wordDone() = playPcm { wordDonePcm }
+    fun error() = playToneOrFallback(ToneGenerator.TONE_PROP_NACK, 150) { errorPcm }
+    fun bonus() = playPcm { bonusPcm }
+    fun tick() = playPcm { tickPcm }
+    fun countdown(n: Int) = playPcm { if (n == 0) countdownGoPcm else countdownTickPcm }
+    fun gameOver() = playPcm { gameOverPcm }
+    fun unlock() = playPcm { unlockPcm }
+    fun buttonTap() = playPcm { buttonTapPcm }
 
     fun stopActiveTone() {
-        synchronized(toneLock) {
-            try {
-                toneGenerator?.stopTone()
-            } catch (_: Throwable) {
+        if (released) return
+        scope.launch(toneDispatcher) {
+            synchronized(toneLock) {
+                try {
+                    toneGenerator?.stopTone()
+                } catch (_: Throwable) {
+                }
             }
         }
     }
 
-    private fun playToneOrFallback(toneType: Int, durationMs: Int, fallbackPcm: ShortArray) {
+    private fun playToneOrFallback(
+        toneType: Int,
+        durationMs: Int,
+        fallbackProvider: () -> ShortArray
+    ) {
         if (!soundEnabled || released) return
         scope.launch(toneDispatcher) {
             if (!soundEnabled || released) return@launch
@@ -189,60 +202,69 @@ class SoundEngine(context: Context) {
                 }
             }
             if (!played) {
-                playPcm(fallbackPcm)
+                playPcm(fallbackProvider)
             }
         }
     }
 
     fun release() {
         released = true
-        synchronized(toneLock) {
-            try {
-                toneGenerator?.stopTone()
-                toneGenerator?.release()
-            } catch (_: Throwable) {
-            } finally {
-                toneGenerator = null
+        scope.cancel()
+        cleanupScope.launch {
+            synchronized(toneLock) {
+                try {
+                    toneGenerator?.stopTone()
+                    toneGenerator?.release()
+                } catch (_: Throwable) {
+                } finally {
+                    toneGenerator = null
+                }
             }
         }
-        scope.cancel()
     }
 
     fun vibrate() {
-        if (!soundEnabled) return
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vm = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                vm?.defaultVibrator?.vibrate(
-                    VibrationEffect.createOneShot(40L, VibrationEffect.DEFAULT_AMPLITUDE)
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                val vibrator = appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator?.vibrate(
+        if (!soundEnabled || released) return
+        scope.launch {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    vm?.defaultVibrator?.vibrate(
                         VibrationEffect.createOneShot(40L, VibrationEffect.DEFAULT_AMPLITUDE)
                     )
                 } else {
                     @Suppress("DEPRECATION")
-                    vibrator?.vibrate(40L)
+                    val vibrator = appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vibrator?.vibrate(
+                            VibrationEffect.createOneShot(40L, VibrationEffect.DEFAULT_AMPLITUDE)
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator?.vibrate(40L)
+                    }
                 }
+            } catch (_: Throwable) {
             }
-        } catch (_: Throwable) {
         }
     }
 
-    private fun playPcm(pcm: ShortArray) {
-        if (!soundEnabled) return
+    private fun playPcm(pcmProvider: () -> ShortArray) {
+        if (!soundEnabled || released) return
         scope.launch {
+            if (!soundEnabled || released) return@launch
+            var track: AudioTrack? = null
             try {
+                val pcm = pcmProvider()
+                if (pcm.isEmpty() || !soundEnabled || released) return@launch
                 val byteCount = pcm.size * 2
                 val minBuf = AudioTrack.getMinBufferSize(
                     sampleRate,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT
-                ).coerceAtLeast(byteCount)
-                val track = AudioTrack.Builder()
+                )
+                if (minBuf <= 0) return@launch
+                track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_GAME)
@@ -263,10 +285,19 @@ class SoundEngine(context: Context) {
                 track.write(pcm, 0, pcm.size)
                 track.play()
                 val durationMs = (pcm.size * 1000L) / sampleRate + 60L
-                kotlinx.coroutines.delay(durationMs)
-                track.stop()
-                track.release()
+                delay(durationMs)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Throwable) {
+            } finally {
+                try {
+                    track?.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    track?.release()
+                } catch (_: Throwable) {
+                }
             }
         }
     }

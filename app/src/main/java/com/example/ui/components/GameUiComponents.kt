@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -50,12 +51,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -68,13 +73,25 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.game.AppCustomization
+import com.example.game.BackgroundPreset
+import com.example.game.ButtonRole
+import com.example.game.ButtonTarget
 import com.example.ui.theme.CardShadow
 import com.example.ui.theme.CardWhite
+import com.example.ui.theme.LocalAppCustomization
 import com.example.ui.theme.LockedDarkGrey
 import com.example.ui.theme.LockedGrey
 import com.example.ui.theme.OverlayScrim
@@ -82,6 +99,11 @@ import com.example.ui.theme.PrimaryYellow
 import com.example.ui.theme.SecondaryBorder
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.WrongRed
+import com.example.ui.theme.autoContrastContentColor
+import com.example.ui.theme.resolvedButtonColor
+import com.example.ui.theme.resolvedCornerRadiusDp
+import com.example.ui.theme.resolvedPrimaryColor
+import com.example.ui.theme.toComposeColors
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -131,15 +153,156 @@ private fun resamplePalette(colors: List<Color>, stopCount: Int): List<Color> {
     }
 }
 
+private const val BG_STEPS_PER_PALETTE = 45
+
+private val BackgroundVeilColors = listOf(
+    Color.Black.copy(alpha = 0.24f),
+    Color.Black.copy(alpha = 0.16f),
+    Color.Black.copy(alpha = 0.24f)
+)
+private val CardShape20 = RoundedCornerShape(20.dp)
+private val ButtonShape16 = RoundedCornerShape(16.dp)
+private val TextBtnShape10 = RoundedCornerShape(10.dp)
+private val BannerShape22 = RoundedCornerShape(22.dp)
+private val PrimarySheenColors = listOf(
+    Color.Transparent,
+    Color.White.copy(alpha = 0.28f),
+    Color.Transparent
+)
+private val SecondarySheenColors = listOf(
+    Color.Transparent,
+    PrimaryYellow.copy(alpha = 0.20f),
+    Color.Transparent
+)
+private val BannerShimmerColors = listOf(
+    Color.Transparent,
+    PrimaryYellow.copy(alpha = 0.14f),
+    Color.Transparent
+)
+private val BannerBgBrush = Brush.linearGradient(
+    colors = listOf(
+        Color(0xFF0E1B36).copy(alpha = 0.94f),
+        Color(0xFF1A2D54).copy(alpha = 0.94f)
+    )
+)
+private val BannerBorderBrush = Brush.linearGradient(
+    colors = listOf(
+        PrimaryYellow.copy(alpha = 0.92f),
+        Color.White.copy(alpha = 0.45f),
+        PrimaryYellow.copy(alpha = 0.65f)
+    )
+)
+private val BannerAvatarBrush = Brush.linearGradient(
+    colors = listOf(PrimaryYellow, Color(0xFFFFA000))
+)
+
+private class BackgroundBrushCache {
+    var lastStep: Int = -1
+    var lastWidth: Float = -1f
+    var lastHeight: Float = -1f
+    var horizontalBrush: Brush? = null
+    var verticalVeilBrush: Brush? = null
+}
+
+enum class BackdropImageState {
+    IDLE,
+    LOADING,
+    SUCCESS,
+    ERROR
+}
+
 @Composable
-fun GameBackground(
+fun CustomBackdropLayer(
+    customization: AppCustomization,
     modifier: Modifier = Modifier,
-    applySafeDrawing: Boolean = true,
-    content: @Composable BoxScope.() -> Unit
+    onImageLoadState: ((BackdropImageState) -> Unit)? = null
 ) {
+    val imageUrl = customization.backgroundImageUrl
+    val preset = remember(customization.backgroundPresetId) {
+        BackgroundPreset.fromId(customization.backgroundPresetId)
+    }
+    val dimAlpha = (customization.backgroundDim / 100f).coerceIn(0f, 0.85f)
+    val blurPercent = customization.backgroundBlur.coerceIn(0, 100)
+    val blurModifier = if (blurPercent > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier.blur((blurPercent / 5f).dp)
+    } else {
+        Modifier
+    }
+
+    LaunchedEffect(imageUrl) {
+        if (imageUrl.isBlank()) {
+            onImageLoadState?.invoke(BackdropImageState.IDLE)
+        }
+    }
+
+    Box(modifier = modifier) {
+        if (imageUrl.isNotBlank()) {
+            val fallbackColors = remember(preset) { preset.toComposeColors() }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(fallbackColors))
+            )
+            val context = LocalContext.current
+            val request = remember(context, imageUrl) {
+                ImageRequest.Builder(context)
+                    .data(imageUrl)
+                    .crossfade(220)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onLoading = { onImageLoadState?.invoke(BackdropImageState.LOADING) },
+                onSuccess = { onImageLoadState?.invoke(BackdropImageState.SUCCESS) },
+                onError = { onImageLoadState?.invoke(BackdropImageState.ERROR) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(blurModifier)
+            )
+        } else if (preset == BackgroundPreset.ANIMATED) {
+            AnimatedDissolveBackdrop(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(blurModifier)
+            )
+        } else {
+            val presetColors = remember(preset) { preset.toComposeColors() }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(blurModifier)
+                    .background(Brush.linearGradient(presetColors))
+            )
+        }
+
+        // Graceful soft veil on Android 7-11 where RenderEffect blur is unavailable
+        if (blurPercent > 0 && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF0F172A).copy(alpha = (blurPercent / 100f) * 0.28f))
+            )
+        }
+
+        // Readability dim veil across the backdrop
+        val veilModifier = if (imageUrl.isBlank() && preset == BackgroundPreset.ANIMATED && customization.backgroundDim == 24) {
+            Modifier.background(Brush.verticalGradient(BackgroundVeilColors))
+        } else if (dimAlpha > 0.005f) {
+            Modifier.background(Color.Black.copy(alpha = dimAlpha))
+        } else {
+            Modifier
+        }
+        Box(modifier = Modifier.fillMaxSize().then(veilModifier))
+    }
+}
+
+@Composable
+private fun AnimatedDissolveBackdrop(modifier: Modifier = Modifier) {
     val paletteCount = AnimatedBackgroundPalettes.size
     val infiniteTransition = rememberInfiniteTransition(label = "bg_dissolve_transition")
-    val progress by infiniteTransition.animateFloat(
+    val progressState = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = paletteCount.toFloat(),
         animationSpec = infiniteRepeatable(
@@ -151,16 +314,30 @@ fun GameBackground(
         ),
         label = "bg_dissolve_progress"
     )
+    // Quantize the slow 3s-per-palette dissolve to ~15 steps/sec so RenderThread
+    // does not rebuild and upload full-screen 9-stop shaders on every 60fps vsync.
+    val stepState = remember(paletteCount) {
+        derivedStateOf {
+            (progressState.value * BG_STEPS_PER_PALETTE).toInt()
+                .coerceIn(0, paletteCount * BG_STEPS_PER_PALETTE)
+        }
+    }
+    val brushCache = remember { BackgroundBrushCache() }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .drawBehind {
-                val safeProgress = progress.coerceIn(0f, paletteCount.toFloat())
+        modifier = modifier.drawBehind {
+            val w = size.width
+            val h = size.height
+            if (w <= 0f || h <= 0f) return@drawBehind
+
+            val step = stepState.value
+            var bgBrush = brushCache.horizontalBrush
+            if (bgBrush == null || brushCache.lastStep != step || brushCache.lastWidth != w) {
+                val safeProgress = (step.toFloat() / BG_STEPS_PER_PALETTE.toFloat())
+                    .coerceIn(0f, paletteCount.toFloat())
                 val indexA = floor(safeProgress).toInt() % paletteCount
                 val indexB = (indexA + 1) % paletteCount
                 val rawFrac = (safeProgress - floor(safeProgress)).coerceIn(0f, 1f)
-                // Smooth sine S-curve keeps transitions imperceptible around every 3s mark
                 val smoothFrac = (0.5 - 0.5 * cos(rawFrac.toDouble() * PI)).toFloat()
 
                 val palA = AnimatedBackgroundPalettes[indexA]
@@ -168,34 +345,48 @@ fun GameBackground(
                 val morphedColors = List(palA.size) { i ->
                     lerp(palA[i], palB[i], smoothFrac)
                 }
-
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = morphedColors,
-                        startX = 0f,
-                        endX = size.width
-                    )
+                bgBrush = Brush.horizontalGradient(
+                    colors = morphedColors,
+                    startX = 0f,
+                    endX = w
                 )
-                // Subtle soft veil preserves foreground white text legibility across bright palettes
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.24f),
-                            Color.Black.copy(alpha = 0.16f),
-                            Color.Black.copy(alpha = 0.24f)
-                        )
-                    )
-                )
+                brushCache.lastStep = step
+                brushCache.lastWidth = w
+                brushCache.horizontalBrush = bgBrush
             }
-            .then(if (applySafeDrawing) Modifier.safeDrawingPadding() else Modifier),
+            drawRect(brush = bgBrush)
+        }
+    )
+}
+
+@Composable
+fun GameBackground(
+    modifier: Modifier = Modifier,
+    applySafeDrawing: Boolean = true,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val customization = LocalAppCustomization.current
+    Box(
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
+        CustomBackdropLayer(
+            customization = customization,
+            modifier = Modifier.fillMaxSize()
+        )
         Box(
             modifier = Modifier
-                .widthIn(max = 448.dp)
-                .fillMaxSize(),
-            content = content
-        )
+                .fillMaxSize()
+                .then(if (applySafeDrawing) Modifier.safeDrawingPadding() else Modifier),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 448.dp)
+                    .fillMaxSize(),
+                content = content
+            )
+        }
     }
 }
 
@@ -206,26 +397,32 @@ fun GameCard(
     contentPadding: Dp = 20.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(20.dp)
+    val customization = LocalAppCustomization.current
+    val cardAlpha = (customization.cardOpacity / 100f).coerceIn(0.55f, 1f)
+    val shape = CardShape20
     Box(
         modifier = modifier
             .drawBehind {
                 val radiusPx = 20.dp.toPx()
                 val offsetPx = 6.dp.toPx()
                 drawRoundRect(
-                    color = CardShadow,
+                    color = CardShadow.copy(alpha = 0.15f * cardAlpha),
                     topLeft = Offset(0f, offsetPx),
                     size = Size(size.width, size.height),
                     cornerRadius = CornerRadius(radiusPx, radiusPx)
                 )
             }
             .clip(shape)
-            .background(CardWhite)
+            .background(CardWhite.copy(alpha = cardAlpha))
             .then(
-                if (ringError) {
-                    Modifier.border(width = 4.dp, color = WrongRed, shape = shape)
-                } else {
-                    Modifier
+                when {
+                    ringError -> Modifier.border(width = 4.dp, color = WrongRed, shape = shape)
+                    cardAlpha < 0.98f -> Modifier.border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.60f),
+                        shape = shape
+                    )
+                    else -> Modifier
                 }
             )
             .padding(contentPadding),
@@ -239,10 +436,15 @@ fun PrimaryGameButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     minHeight: Dp = 56.dp,
-    containerColor: Color = PrimaryYellow,
-    contentColor: Color = TextDark,
+    buttonTarget: ButtonTarget = ButtonTarget.PRIMARY_ALL,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    val customization = LocalAppCustomization.current
+    val resolvedContainerColor = containerColor ?: customization.resolvedButtonColor(buttonTarget, ButtonRole.PRIMARY)
+    val resolvedContentColor = contentColor ?: resolvedContainerColor.autoContrastContentColor()
+    val cornerRadiusDp = customization.resolvedCornerRadiusDp()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -257,7 +459,7 @@ fun PrimaryGameButton(
         }
     }
 
-    val stateScale by animateFloatAsState(
+    val stateScale = animateFloatAsState(
         targetValue = when {
             !enabled -> 1f
             isPressed -> 0.94f
@@ -274,7 +476,7 @@ fun PrimaryGameButton(
         },
         label = "primary_btn_scale"
     )
-    val translationYDp by animateFloatAsState(
+    val translationYDp = animateFloatAsState(
         targetValue = when {
             !enabled -> 0f
             isPressed -> 3.5f
@@ -291,7 +493,7 @@ fun PrimaryGameButton(
         },
         label = "primary_btn_lift"
     )
-    val shadowOffsetDp by animateFloatAsState(
+    val shadowOffsetDp = animateFloatAsState(
         targetValue = when {
             !enabled -> 3f
             isPressed -> 1f
@@ -303,10 +505,10 @@ fun PrimaryGameButton(
     )
     val animatedColor by animateColorAsState(
         targetValue = when {
-            !enabled -> containerColor
-            isPressed -> lerp(containerColor, Color.Black, 0.06f)
-            isHovered -> lerp(containerColor, Color.White, 0.16f)
-            else -> containerColor
+            !enabled -> resolvedContainerColor
+            isPressed -> lerp(resolvedContainerColor, Color.Black, 0.10f)
+            isHovered -> lerp(resolvedContainerColor, Color.White, 0.16f)
+            else -> resolvedContainerColor
         },
         animationSpec = tween(durationMillis = 150),
         label = "primary_btn_color"
@@ -317,23 +519,24 @@ fun PrimaryGameButton(
         label = "primary_btn_hover_border"
     )
 
-    val combinedScale = stateScale * clickPop.value
-    val shape = RoundedCornerShape(16.dp)
+    val shape = remember(cornerRadiusDp) { RoundedCornerShape(cornerRadiusDp) }
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
+            .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .hoverable(interactionSource = interactionSource, enabled = enabled)
             .graphicsLayer {
+                val combinedScale = stateScale.value * clickPop.value
                 scaleX = combinedScale
                 scaleY = combinedScale
-                translationY = translationYDp.dp.toPx()
+                translationY = translationYDp.value.dp.toPx()
             }
             .drawBehind {
-                val radiusPx = 16.dp.toPx()
+                val radiusPx = min(cornerRadiusDp.toPx(), size.minDimension / 2f)
                 drawRoundRect(
                     color = CardShadow,
-                    topLeft = Offset(0f, shadowOffsetDp.dp.toPx()),
+                    topLeft = Offset(0f, shadowOffsetDp.value.dp.toPx()),
                     size = Size(size.width, size.height),
                     cornerRadius = CornerRadius(radiusPx, radiusPx)
                 )
@@ -361,7 +564,7 @@ fun PrimaryGameButton(
         interactionSource = interactionSource,
         shape = shape,
         color = animatedColor,
-        contentColor = contentColor,
+        contentColor = resolvedContentColor,
         border = if (borderAlpha > 0.01f) {
             BorderStroke(2.dp, Color.White.copy(alpha = borderAlpha))
         } else {
@@ -379,11 +582,7 @@ fun PrimaryGameButton(
                         val centerX = p * size.width
                         drawRect(
                             brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.28f),
-                                    Color.Transparent
-                                ),
+                                colors = PrimarySheenColors,
                                 start = Offset(centerX - bandWidth, 0f),
                                 end = Offset(centerX + bandWidth, size.height)
                             )
@@ -404,8 +603,22 @@ fun SecondaryGameButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     minHeight: Dp = 56.dp,
+    buttonTarget: ButtonTarget = ButtonTarget.SECONDARY_ALL,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    val customization = LocalAppCustomization.current
+    val resolvedContainerColor = containerColor ?: customization.resolvedButtonColor(buttonTarget, ButtonRole.SECONDARY)
+    val resolvedContentColor = contentColor ?: resolvedContainerColor.autoContrastContentColor()
+    val accentColor = customization.resolvedPrimaryColor()
+    val cornerRadiusDp = customization.resolvedCornerRadiusDp()
+    val isDarkSurface = resolvedContainerColor.luminance() <= 0.42f
+    val baseBorderColor = if (resolvedContainerColor == CardWhite) {
+        SecondaryBorder
+    } else {
+        lerp(resolvedContainerColor, resolvedContentColor, 0.22f)
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -420,7 +633,7 @@ fun SecondaryGameButton(
         }
     }
 
-    val stateScale by animateFloatAsState(
+    val stateScale = animateFloatAsState(
         targetValue = when {
             !enabled -> 1f
             isPressed -> 0.94f
@@ -437,7 +650,7 @@ fun SecondaryGameButton(
         },
         label = "secondary_btn_scale"
     )
-    val translationYDp by animateFloatAsState(
+    val translationYDp = animateFloatAsState(
         targetValue = when {
             !enabled -> 0f
             isPressed -> 3.0f
@@ -454,7 +667,7 @@ fun SecondaryGameButton(
         },
         label = "secondary_btn_lift"
     )
-    val shadowOffsetDp by animateFloatAsState(
+    val shadowOffsetDp = animateFloatAsState(
         targetValue = when {
             !enabled -> 2f
             isPressed -> 1f
@@ -466,42 +679,51 @@ fun SecondaryGameButton(
     )
     val animatedColor by animateColorAsState(
         targetValue = when {
-            !enabled -> CardWhite
-            isPressed -> Color(0xFFFFF8E1)
-            isHovered -> Color(0xFFF3F8FF)
-            else -> CardWhite
+            !enabled -> resolvedContainerColor
+            isPressed -> if (resolvedContainerColor == CardWhite) {
+                lerp(CardWhite, accentColor, 0.14f)
+            } else {
+                lerp(resolvedContainerColor, if (isDarkSurface) Color.White else Color.Black, 0.10f)
+            }
+            isHovered -> if (resolvedContainerColor == CardWhite) {
+                Color(0xFFF3F8FF)
+            } else {
+                lerp(resolvedContainerColor, if (isDarkSurface) Color.White else accentColor, 0.12f)
+            }
+            else -> resolvedContainerColor
         },
         animationSpec = tween(durationMillis = 150),
         label = "secondary_btn_color"
     )
     val animatedBorderColor by animateColorAsState(
         targetValue = when {
-            !enabled -> SecondaryBorder
-            isPressed -> PrimaryYellow
-            isHovered -> lerp(SecondaryBorder, PrimaryYellow, 0.75f)
-            else -> SecondaryBorder
+            !enabled -> baseBorderColor
+            isPressed -> accentColor
+            isHovered -> lerp(baseBorderColor, accentColor, 0.75f)
+            else -> baseBorderColor
         },
         animationSpec = tween(durationMillis = 150),
         label = "secondary_btn_border"
     )
 
-    val combinedScale = stateScale * clickPop.value
-    val shape = RoundedCornerShape(16.dp)
+    val shape = remember(cornerRadiusDp) { RoundedCornerShape(cornerRadiusDp) }
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
+            .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .hoverable(interactionSource = interactionSource, enabled = enabled)
             .graphicsLayer {
+                val combinedScale = stateScale.value * clickPop.value
                 scaleX = combinedScale
                 scaleY = combinedScale
-                translationY = translationYDp.dp.toPx()
+                translationY = translationYDp.value.dp.toPx()
             }
             .drawBehind {
-                val radiusPx = 16.dp.toPx()
+                val radiusPx = min(cornerRadiusDp.toPx(), size.minDimension / 2f)
                 drawRoundRect(
                     color = CardShadow,
-                    topLeft = Offset(0f, shadowOffsetDp.dp.toPx()),
+                    topLeft = Offset(0f, shadowOffsetDp.value.dp.toPx()),
                     size = Size(size.width, size.height),
                     cornerRadius = CornerRadius(radiusPx, radiusPx)
                 )
@@ -529,7 +751,7 @@ fun SecondaryGameButton(
         interactionSource = interactionSource,
         shape = shape,
         color = animatedColor,
-        contentColor = TextDark,
+        contentColor = resolvedContentColor,
         border = BorderStroke(2.dp, animatedBorderColor)
     ) {
         Row(
@@ -543,11 +765,7 @@ fun SecondaryGameButton(
                         val centerX = p * size.width
                         drawRect(
                             brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    PrimaryYellow.copy(alpha = 0.20f),
-                                    Color.Transparent
-                                ),
+                                colors = SecondarySheenColors,
                                 start = Offset(centerX - bandWidth, 0f),
                                 end = Offset(centerX + bandWidth, size.height)
                             )
@@ -577,7 +795,7 @@ fun AnimatedIconButton(
     val scope = rememberCoroutineScope()
     val clickPop = remember { Animatable(1f) }
 
-    val stateScale by animateFloatAsState(
+    val stateScale = animateFloatAsState(
         targetValue = when {
             !enabled -> 1f
             isPressed -> 0.86f
@@ -605,7 +823,6 @@ fun AnimatedIconButton(
         label = "icon_btn_halo"
     )
 
-    val combinedScale = stateScale * clickPop.value
     IconButton(
         onClick = {
             if (enabled) {
@@ -625,8 +842,10 @@ fun AnimatedIconButton(
         enabled = enabled,
         interactionSource = interactionSource,
         modifier = modifier
+            .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .hoverable(interactionSource = interactionSource, enabled = enabled)
             .graphicsLayer {
+                val combinedScale = stateScale.value * clickPop.value
                 scaleX = combinedScale
                 scaleY = combinedScale
             }
@@ -650,7 +869,7 @@ fun AnimatedTextButton(
     val scope = rememberCoroutineScope()
     val clickPop = remember { Animatable(1f) }
 
-    val stateScale by animateFloatAsState(
+    val stateScale = animateFloatAsState(
         targetValue = when {
             !enabled -> 1f
             isPressed -> 0.93f
@@ -667,18 +886,18 @@ fun AnimatedTextButton(
         },
         label = "text_btn_scale"
     )
+    val textBtnAccent = LocalAppCustomization.current.resolvedPrimaryColor()
     val bgTint by animateColorAsState(
         targetValue = when {
             !enabled -> Color.Transparent
-            isPressed -> PrimaryYellow.copy(alpha = 0.22f)
-            isHovered -> PrimaryYellow.copy(alpha = 0.14f)
+            isPressed -> textBtnAccent.copy(alpha = 0.22f)
+            isHovered -> textBtnAccent.copy(alpha = 0.14f)
             else -> Color.Transparent
         },
         animationSpec = tween(durationMillis = 140),
         label = "text_btn_bg"
     )
 
-    val combinedScale = stateScale * clickPop.value
     TextButton(
         onClick = {
             if (enabled) {
@@ -699,12 +918,14 @@ fun AnimatedTextButton(
         interactionSource = interactionSource,
         contentPadding = contentPadding,
         modifier = modifier
+            .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .hoverable(interactionSource = interactionSource, enabled = enabled)
             .graphicsLayer {
+                val combinedScale = stateScale.value * clickPop.value
                 scaleX = combinedScale
                 scaleY = combinedScale
             }
-            .background(color = bgTint, shape = RoundedCornerShape(10.dp)),
+            .background(color = bgTint, shape = TextBtnShape10),
         content = content
     )
 }
@@ -722,7 +943,7 @@ fun Modifier.interactiveBounceClickable(
     val scope = rememberCoroutineScope()
     val clickPop = remember { Animatable(1f) }
 
-    val stateScale by animateFloatAsState(
+    val stateScale = animateFloatAsState(
         targetValue = when {
             !enabled -> 1f
             isPressed -> pressScale
@@ -739,7 +960,7 @@ fun Modifier.interactiveBounceClickable(
         },
         label = "interactive_bounce_scale"
     )
-    val liftDp by animateFloatAsState(
+    val liftDp = animateFloatAsState(
         targetValue = when {
             !enabled -> 0f
             isPressed -> 1.5f
@@ -749,14 +970,15 @@ fun Modifier.interactiveBounceClickable(
         animationSpec = tween(durationMillis = 110),
         label = "interactive_bounce_lift"
     )
-    val combinedScale = stateScale * clickPop.value
 
     this
+        .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
         .hoverable(interactionSource = interactionSource, enabled = enabled)
         .graphicsLayer {
+            val combinedScale = stateScale.value * clickPop.value
             scaleX = combinedScale
             scaleY = combinedScale
-            translationY = liftDp.dp.toPx()
+            translationY = liftDp.value.dp.toPx()
         }
         .clickable(
             interactionSource = interactionSource,
@@ -879,9 +1101,9 @@ fun ModalScrimOverlay(
 }
 
 @Composable
-fun rememberBounceOffsetY(): Float {
+fun rememberBounceOffsetYState(): State<Float> {
     val infinite = rememberInfiniteTransition(label = "menu_bounce")
-    val value by infinite.animateFloat(
+    return infinite.animateFloat(
         initialValue = 0f,
         targetValue = -10f,
         animationSpec = infiniteRepeatable(
@@ -890,14 +1112,13 @@ fun rememberBounceOffsetY(): Float {
         ),
         label = "bounce_y"
     )
-    return value
 }
 
 @Composable
-fun rememberPulseScale(active: Boolean): Float {
-    if (!active) return 1f
+fun rememberPulseScaleState(active: Boolean): State<Float> {
+    if (!active) return remember { mutableFloatStateOf(1f) }
     val infinite = rememberInfiniteTransition(label = "timer_pulse")
-    val scale by infinite.animateFloat(
+    return infinite.animateFloat(
         initialValue = 1f,
         targetValue = 1.06f,
         animationSpec = infiniteRepeatable(
@@ -906,7 +1127,6 @@ fun rememberPulseScale(active: Boolean): Float {
         ),
         label = "pulse_scale"
     )
-    return scale
 }
 
 @Composable
@@ -928,17 +1148,6 @@ fun ElegantSignInBanner(
         safeName.firstOrNull()?.uppercaseChar()?.toString() ?: "P"
     }
 
-    val shimmerTransition = rememberInfiniteTransition(label = "welcome_banner_shimmer")
-    val shimmerX by shimmerTransition.animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "welcome_shimmer_x"
-    )
-
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
         enter = androidx.compose.animation.slideInVertically(
@@ -954,42 +1163,35 @@ fun ElegantSignInBanner(
         ) + androidx.compose.animation.fadeOut(animationSpec = tween(220)),
         modifier = modifier
     ) {
-        val shape = RoundedCornerShape(22.dp)
+        // Run the shimmer transition only while the banner is actually composed/visible.
+        val shimmerTransition = rememberInfiniteTransition(label = "welcome_banner_shimmer")
+        val shimmerXState = shimmerTransition.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "welcome_shimmer_x"
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                .clip(shape)
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF0E1B36).copy(alpha = 0.94f),
-                            Color(0xFF1A2D54).copy(alpha = 0.94f)
-                        )
-                    )
-                )
+                .clip(BannerShape22)
+                .background(brush = BannerBgBrush)
                 .border(
                     width = 1.5.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            PrimaryYellow.copy(alpha = 0.92f),
-                            Color.White.copy(alpha = 0.45f),
-                            PrimaryYellow.copy(alpha = 0.65f)
-                        )
-                    ),
-                    shape = shape
+                    brush = BannerBorderBrush,
+                    shape = BannerShape22
                 )
                 .drawWithContent {
                     drawContent()
                     val band = size.width * 0.28f
-                    val cx = shimmerX * size.width
+                    val cx = shimmerXState.value * size.width
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                PrimaryYellow.copy(alpha = 0.14f),
-                                Color.Transparent
-                            ),
+                            colors = BannerShimmerColors,
                             start = Offset(cx - band, 0f),
                             end = Offset(cx + band, size.height)
                         )
@@ -1007,11 +1209,7 @@ fun ElegantSignInBanner(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(
-                            brush = Brush.linearGradient(
-                                colors = listOf(PrimaryYellow, Color(0xFFFFA000))
-                            )
-                        )
+                        .background(brush = BannerAvatarBrush)
                         .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1053,7 +1251,9 @@ fun ElegantSignInBanner(
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.testTag("dismiss_welcome_banner_button")
+                    modifier = Modifier
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .testTag("dismiss_welcome_banner_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,

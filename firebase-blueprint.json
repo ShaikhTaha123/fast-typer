@@ -106,7 +106,7 @@
     },
     "GameSession": {
       "title": "GameSession",
-      "description": "Immutable historical record of a completed typing run for WPM and accuracy trend charts.",
+      "description": "Immutable record of a completed typing run for the current day's Recent Games feed; automatically purged after local midnight once aggregated into daily_stats.",
       "type": "object",
       "properties": {
         "userId": {
@@ -390,6 +390,200 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "DailyPerformanceStat": {
+      "title": "DailyPerformanceStat",
+      "description": "Persistent per-day typing performance aggregates stored at users/{userId}/daily_stats/{dateKey} for multi-day WPM and accuracy history charts after daily game_sessions purge.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Local calendar date key (YYYY-MM-DD) matching document ID."
+        },
+        "games": {
+          "type": "integer",
+          "description": "Total completed games on this date (0-10000)."
+        },
+        "sumWpm": {
+          "type": "integer",
+          "description": "Cumulative WPM across all games on this date (0-5000000)."
+        },
+        "bestWpm": {
+          "type": "integer",
+          "description": "Highest WPM achieved on this date (0-500)."
+        },
+        "sumAccuracy": {
+          "type": "integer",
+          "description": "Cumulative accuracy percentage across all games on this date (0-1000000)."
+        },
+        "bestAccuracy": {
+          "type": "integer",
+          "description": "Highest accuracy achieved on this date (0-100)."
+        },
+        "totalLetters": {
+          "type": "integer",
+          "description": "Total correct letters typed on this date (0-50000000)."
+        },
+        "bestLetters": {
+          "type": "integer",
+          "description": "Highest letters typed in a single run on this date (0-5000)."
+        },
+        "normalGames": {
+          "type": "integer",
+          "description": "Normal mode games played on this date (0-10000)."
+        },
+        "normalSumWpm": {
+          "type": "integer",
+          "description": "Cumulative Normal mode WPM on this date (0-5000000)."
+        },
+        "normalBestWpm": {
+          "type": "integer",
+          "description": "Best Normal mode WPM on this date (0-500)."
+        },
+        "normalSumAccuracy": {
+          "type": "integer",
+          "description": "Cumulative Normal mode accuracy on this date (0-1000000)."
+        },
+        "veryFastGames": {
+          "type": "integer",
+          "description": "Very Fast mode games played on this date (0-10000)."
+        },
+        "veryFastSumWpm": {
+          "type": "integer",
+          "description": "Cumulative Very Fast mode WPM on this date (0-5000000)."
+        },
+        "veryFastBestWpm": {
+          "type": "integer",
+          "description": "Best Very Fast mode WPM on this date (0-500)."
+        },
+        "veryFastSumAccuracy": {
+          "type": "integer",
+          "description": "Cumulative Very Fast mode accuracy on this date (0-1000000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this daily summary was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this daily summary was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "games",
+        "sumWpm",
+        "bestWpm",
+        "sumAccuracy",
+        "bestAccuracy",
+        "totalLetters",
+        "bestLetters",
+        "normalGames",
+        "normalSumWpm",
+        "normalBestWpm",
+        "normalSumAccuracy",
+        "veryFastGames",
+        "veryFastSumWpm",
+        "veryFastBestWpm",
+        "veryFastSumAccuracy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserThemeConfig": {
+      "title": "UserThemeConfig",
+      "description": "Private user-owned appearance customization stored at users/{userId}/settings/theme (custom wallpaper URL, ambient preset, dim/blur, button colors and per-button overrides, global and per-page fonts, button corner style, card opacity, and typing highlight color).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "backgroundImageUrl": {
+          "type": "string",
+          "description": "Optional public HTTPS image URL used as app wallpaper across all screens (empty for preset gradient, max 1000 chars)."
+        },
+        "backgroundPresetId": {
+          "type": "string",
+          "enum": ["animated", "ocean", "sunset", "midnight", "emerald", "aurora", "berry", "espresso", "rose"],
+          "description": "Selected backdrop preset when no custom wallpaper URL is set."
+        },
+        "backgroundDim": {
+          "type": "integer",
+          "description": "Darkness veil percentage over the background for legibility (0-85)."
+        },
+        "backgroundBlur": {
+          "type": "integer",
+          "description": "Background blur intensity percentage (0-100)."
+        },
+        "primaryButtonHex": {
+          "type": "string",
+          "description": "Uppercase #RRGGBB hex color for primary buttons."
+        },
+        "secondaryButtonHex": {
+          "type": "string",
+          "description": "Uppercase #RRGGBB hex color for secondary buttons."
+        },
+        "buttonColorOverrides": {
+          "type": "object",
+          "description": "Optional map of individual ButtonTarget IDs (max 12) to uppercase #RRGGBB hex colors."
+        },
+        "globalFontId": {
+          "type": "string",
+          "description": "Default bundled font ID applied across all pages."
+        },
+        "pageFontOverrides": {
+          "type": "object",
+          "description": "Optional map of specific AppPage IDs (max 10) to bundled font IDs."
+        },
+        "buttonCornerId": {
+          "type": "string",
+          "enum": ["sharp", "soft", "rounded", "pill"],
+          "description": "Corner radius style applied to buttons."
+        },
+        "cardOpacity": {
+          "type": "integer",
+          "description": "Card surface opacity percentage (55-100)."
+        },
+        "typingAccentHex": {
+          "type": "string",
+          "description": "Uppercase #RRGGBB hex color for correctly typed letters."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when theme settings were first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest theme update."
+        }
+      },
+      "required": [
+        "userId",
+        "backgroundImageUrl",
+        "backgroundPresetId",
+        "backgroundDim",
+        "backgroundBlur",
+        "primaryButtonHex",
+        "secondaryButtonHex",
+        "buttonColorOverrides",
+        "globalFontId",
+        "pageFontOverrides",
+        "buttonCornerId",
+        "cardOpacity",
+        "typingAccentHex",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -405,6 +599,10 @@
       "schema": { "$ref": "#/entities/UserStatsSummary" },
       "description": "Private aggregated lifetime statistics document (statId = 'summary')."
     },
+    "/users/{userId}/daily_stats/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyPerformanceStat" },
+      "description": "Private persistent per-day performance snapshots powering historical WPM and accuracy charts."
+    },
     "/users/{userId}/daily_challenge/{docId}": {
       "schema": { "$ref": "#/entities/DailyChallengeProgress" },
       "description": "Private daily challenge streak, badges, and reward summary (docId = 'progress')."
@@ -412,6 +610,10 @@
     "/users/{userId}/daily_runs/{dateKey}": {
       "schema": { "$ref": "#/entities/DailyChallengeRun" },
       "description": "Private per-day daily challenge completion records and extra streak rewards."
+    },
+    "/users/{userId}/settings/{docId}": {
+      "schema": { "$ref": "#/entities/UserThemeConfig" },
+      "description": "Private user appearance customization document (docId = 'theme')."
     },
     "/leaderboard/{entryId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },

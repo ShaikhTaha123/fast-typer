@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SportsScore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -41,9 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -57,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.cloud.CloudRepository
+import com.example.cloud.DailyPerformanceStat
 import com.example.cloud.GameSession
 import com.example.cloud.UiState
 import com.example.cloud.UserStatsSummary
@@ -66,16 +67,21 @@ import com.example.game.Mode
 import com.example.game.UiStrings
 import com.example.ui.components.AnimatedIconButton
 import com.example.ui.components.GameCard
+import com.example.ui.components.HistoricalWpmChartCard
+import com.example.ui.components.formatShortDateKey
 import com.example.ui.components.interactiveBounceClickable
 import com.example.ui.theme.BlueGradientTop
 import com.example.ui.theme.CorrectGreen
-import com.example.ui.theme.FredokaFontFamily
 import com.example.ui.theme.GradeGrey
+import com.example.ui.theme.LocalAppCustomization
+import com.example.ui.theme.LocalPageFontFamily
 import com.example.ui.theme.PendingGrey
 import com.example.ui.theme.PrimaryYellow
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.TextOnBlue
 import com.example.ui.theme.WrongRed
+import com.example.ui.theme.autoContrastContentColor
+import com.example.ui.theme.resolvedPrimaryColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -86,6 +92,11 @@ enum class StatsFilter {
     NORMAL,
     VERY_FAST
 }
+
+private data class AccuracyTrendPoint(
+    val label: String,
+    val accuracy: Int
+)
 
 private data class ComputedStatsOverview(
     val bestWpm: Int,
@@ -104,6 +115,8 @@ fun StatisticsScreen(
     strings: UiStrings,
     summaryState: UiState<UserStatsSummary?>,
     sessionsState: UiState<List<GameSession>>,
+    dailyStatsState: UiState<List<DailyPerformanceStat>>,
+    activeDateKey: String,
     onButtonTap: () -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
@@ -222,7 +235,7 @@ fun StatisticsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        if (summaryState is UiState.Loading || sessionsState is UiState.Loading) {
+        if (summaryState is UiState.Loading || sessionsState is UiState.Loading || dailyStatsState is UiState.Loading) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -231,9 +244,10 @@ fun StatisticsScreen(
             ) {
                 CircularProgressIndicator(color = PrimaryYellow)
             }
-        } else if (summaryState is UiState.Error || sessionsState is UiState.Error) {
+        } else if (summaryState is UiState.Error || sessionsState is UiState.Error || dailyStatsState is UiState.Error) {
             val errMsg = (summaryState as? UiState.Error)?.message
                 ?: (sessionsState as? UiState.Error)?.message
+                ?: (dailyStatsState as? UiState.Error)?.message
                 ?: "Failed to load statistics"
             GameCard(modifier = Modifier.fillMaxWidth(), contentPadding = 18.dp) {
                 Text(
@@ -245,6 +259,15 @@ fun StatisticsScreen(
         } else {
             val summary = (summaryState as? UiState.Success)?.data
             val allSessionsDesc = (sessionsState as? UiState.Success)?.data.orEmpty()
+            val dailyStats = (dailyStatsState as? UiState.Success)?.data.orEmpty()
+            val mergedDailyStats = remember(dailyStats, allSessionsDesc, activeDateKey) {
+                if (allSessionsDesc.isEmpty() || dailyStats.any { it.dateKey == activeDateKey }) {
+                    dailyStats
+                } else {
+                    (dailyStats + CloudRepository.aggregateDailyStat("", activeDateKey, allSessionsDesc))
+                        .sortedBy { it.dateKey }
+                }
+            }
             val filteredSessionsDesc = remember(allSessionsDesc, selectedFilter) {
                 when (selectedFilter) {
                     StatsFilter.ALL -> allSessionsDesc
@@ -255,8 +278,24 @@ fun StatisticsScreen(
             val chronologicalSessions = remember(filteredSessionsDesc) {
                 filteredSessionsDesc.reversed()
             }
+            val accuracyPointsAndUnit = remember(mergedDailyStats, chronologicalSessions, selectedFilter) {
+                val dailyPoints = mergedDailyStats.mapNotNull { stat ->
+                    when (selectedFilter) {
+                        StatsFilter.ALL -> if (stat.games > 0L) AccuracyTrendPoint(formatShortDateKey(stat.dateKey), stat.avgAccuracy()) else null
+                        StatsFilter.NORMAL -> if (stat.normalGames > 0L) AccuracyTrendPoint(formatShortDateKey(stat.dateKey), stat.normalAvgAccuracy()) else null
+                        StatsFilter.VERY_FAST -> if (stat.veryFastGames > 0L) AccuracyTrendPoint(formatShortDateKey(stat.dateKey), stat.veryFastAvgAccuracy()) else null
+                    }
+                }
+                if (dailyPoints.size >= 2) {
+                    dailyPoints to true
+                } else {
+                    chronologicalSessions.map {
+                        AccuracyTrendPoint(formatSessionTime(it.createdAt?.toDate()), it.accuracy.toInt())
+                    } to false
+                }
+            }
 
-            val overview = remember(summary, filteredSessionsDesc, selectedFilter) {
+            val overview = remember(summary, mergedDailyStats, filteredSessionsDesc, selectedFilter) {
                 if (selectedFilter == StatsFilter.ALL && summary != null && summary.totalGames > 0L) {
                     val gamesInt = summary.totalGames.toInt().coerceAtLeast(1)
                     ComputedStatsOverview(
@@ -270,18 +309,61 @@ fun StatisticsScreen(
                         normalGames = summary.normalGames.toInt(),
                         veryFastGames = summary.veryFastGames.toInt()
                     )
+                } else if (selectedFilter == StatsFilter.NORMAL && mergedDailyStats.any { it.normalGames > 0L }) {
+                    val games = mergedDailyStats.sumOf { it.normalGames }.toInt().coerceAtLeast(1)
+                    val sumWpm = mergedDailyStats.sumOf { it.normalSumWpm }
+                    val sumAcc = mergedDailyStats.sumOf { it.normalSumAccuracy }
+                    val bestAcc = maxOf(
+                        mergedDailyStats.filter { it.normalGames > 0L }.maxOfOrNull { it.normalAvgAccuracy() } ?: 0,
+                        filteredSessionsDesc.maxOfOrNull { it.accuracy.toInt() } ?: 0
+                    )
+                    ComputedStatsOverview(
+                        bestWpm = mergedDailyStats.maxOfOrNull { it.normalBestWpm.toInt() } ?: 0,
+                        avgWpm = (sumWpm.toDouble() / games).roundToInt(),
+                        totalGames = maxOf(games, summary?.normalGames?.toInt() ?: 0),
+                        avgAccuracy = (sumAcc.toDouble() / games).roundToInt(),
+                        bestAccuracy = bestAcc,
+                        totalLetters = filteredSessionsDesc.sumOf { it.letters },
+                        bestLetters = filteredSessionsDesc.maxOfOrNull { it.letters.toInt() } ?: 0,
+                        normalGames = maxOf(games, summary?.normalGames?.toInt() ?: 0),
+                        veryFastGames = 0
+                    )
+                } else if (selectedFilter == StatsFilter.VERY_FAST && mergedDailyStats.any { it.veryFastGames > 0L }) {
+                    val games = mergedDailyStats.sumOf { it.veryFastGames }.toInt().coerceAtLeast(1)
+                    val sumWpm = mergedDailyStats.sumOf { it.veryFastSumWpm }
+                    val sumAcc = mergedDailyStats.sumOf { it.veryFastSumAccuracy }
+                    val bestAcc = maxOf(
+                        mergedDailyStats.filter { it.veryFastGames > 0L }.maxOfOrNull { it.veryFastAvgAccuracy() } ?: 0,
+                        filteredSessionsDesc.maxOfOrNull { it.accuracy.toInt() } ?: 0
+                    )
+                    ComputedStatsOverview(
+                        bestWpm = mergedDailyStats.maxOfOrNull { it.veryFastBestWpm.toInt() } ?: 0,
+                        avgWpm = (sumWpm.toDouble() / games).roundToInt(),
+                        totalGames = maxOf(games, summary?.veryFastGames?.toInt() ?: 0),
+                        avgAccuracy = (sumAcc.toDouble() / games).roundToInt(),
+                        bestAccuracy = bestAcc,
+                        totalLetters = filteredSessionsDesc.sumOf { it.letters },
+                        bestLetters = filteredSessionsDesc.maxOfOrNull { it.letters.toInt() } ?: 0,
+                        normalGames = 0,
+                        veryFastGames = maxOf(games, summary?.veryFastGames?.toInt() ?: 0)
+                    )
                 } else {
                     val count = filteredSessionsDesc.size
+                    val fallbackGames = when (selectedFilter) {
+                        StatsFilter.NORMAL -> maxOf(count, summary?.normalGames?.toInt() ?: 0)
+                        StatsFilter.VERY_FAST -> maxOf(count, summary?.veryFastGames?.toInt() ?: 0)
+                        StatsFilter.ALL -> count
+                    }
                     ComputedStatsOverview(
                         bestWpm = filteredSessionsDesc.maxOfOrNull { it.wpm.toInt() } ?: 0,
                         avgWpm = if (count == 0) 0 else filteredSessionsDesc.map { it.wpm }.average().roundToInt(),
-                        totalGames = count,
+                        totalGames = fallbackGames,
                         avgAccuracy = if (count == 0) 0 else filteredSessionsDesc.map { it.accuracy }.average().roundToInt(),
                         bestAccuracy = filteredSessionsDesc.maxOfOrNull { it.accuracy.toInt() } ?: 0,
                         totalLetters = filteredSessionsDesc.sumOf { it.letters },
                         bestLetters = filteredSessionsDesc.maxOfOrNull { it.letters.toInt() } ?: 0,
-                        normalGames = filteredSessionsDesc.count { it.mode == Mode.NORMAL.name },
-                        veryFastGames = filteredSessionsDesc.count { it.mode == Mode.VERY_FAST.name }
+                        normalGames = if (selectedFilter == StatsFilter.NORMAL) fallbackGames else filteredSessionsDesc.count { it.mode == Mode.NORMAL.name },
+                        veryFastGames = if (selectedFilter == StatsFilter.VERY_FAST) fallbackGames else filteredSessionsDesc.count { it.mode == Mode.VERY_FAST.name }
                     )
                 }
             }
@@ -383,36 +465,118 @@ fun StatisticsScreen(
                         }
                     }
 
-                    // Accuracy Trend Over Time Chart
+                    // Historical WPM Progress Over Time (Native Canvas)
+                    item {
+                        HistoricalWpmChartCard(
+                            strings = strings,
+                            mergedDailyStats = mergedDailyStats,
+                            todaySessionsChrono = chronologicalSessions,
+                            selectedFilter = selectedFilter,
+                            activeDateKey = activeDateKey,
+                            onButtonTap = onButtonTap
+                        )
+                    }
+
+                    // Accuracy Trend Over Time Chart (backed by persistent daily_stats across days)
                     item {
                         AccuracyTrendCard(
                             strings = strings,
-                            sessions = chronologicalSessions
+                            points = accuracyPointsAndUnit.first,
+                            isDailySeries = accuracyPointsAndUnit.second
                         )
                     }
 
-                    // WPM Progression Chart
+                    // Recent Runs Header + daily midnight reset badge
                     item {
-                        WpmProgressionCard(
-                            strings = strings,
-                            sessions = chronologicalSessions
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = strings.recentRunsTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = TextOnBlue
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = PrimaryYellow,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = strings.resetsAtMidnightTag,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextOnBlue,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
 
-                    // Recent Runs Header
-                    item {
-                        Text(
-                            text = strings.recentRunsTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = TextOnBlue,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-
-                    // Recent Runs List (up to 15 most recent)
-                    items(filteredSessionsDesc.take(15), key = { it.id }) { session ->
-                        RecentSessionRow(session = session, strings = strings)
+                    // Today's Recent Runs List (automatically purged daily at midnight 12:00 AM)
+                    if (filteredSessionsDesc.isEmpty()) {
+                        item {
+                            GameCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("recent_games_empty_today_card"),
+                                contentPadding = 18.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(BlueGradientTop.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Schedule,
+                                            contentDescription = null,
+                                            tint = BlueGradientTop,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = strings.noGamesTodayTitle,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TextDark
+                                        )
+                                        Text(
+                                            text = strings.noGamesTodayBody,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = PendingGrey
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(filteredSessionsDesc.take(30), key = { it.id }) { session ->
+                            RecentSessionRow(session = session, strings = strings)
+                        }
                     }
                 }
             }
@@ -468,7 +632,7 @@ private fun StatKpiCard(
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineMedium,
-                fontFamily = FredokaFontFamily,
+                fontFamily = LocalPageFontFamily.current,
                 fontWeight = FontWeight.Bold,
                 fontSize = 30.sp,
                 color = TextDark
@@ -488,29 +652,31 @@ private fun StatKpiCard(
 @Composable
 private fun AccuracyTrendCard(
     strings: UiStrings,
-    sessions: List<GameSession>
+    points: List<AccuracyTrendPoint>,
+    isDailySeries: Boolean
 ) {
-    val latestAcc = sessions.lastOrNull()?.accuracy?.toInt() ?: 0
-    val trendDelta = remember(sessions) {
-        if (sessions.size < 2) {
+    val latestAcc = points.lastOrNull()?.accuracy ?: 0
+    val trendDelta = remember(points) {
+        if (points.size < 2) {
             0
         } else {
-            val mid = sessions.size / 2
-            val firstHalf = sessions.subList(0, mid).map { it.accuracy }.average()
-            val secondHalf = sessions.subList(mid, sessions.size).map { it.accuracy }.average()
+            val mid = points.size / 2
+            val firstHalf = points.subList(0, mid).map { it.accuracy }.average()
+            val secondHalf = points.subList(mid, points.size).map { it.accuracy }.average()
             (secondHalf - firstHalf).roundToInt()
         }
     }
     val deltaText = when {
-        sessions.size < 2 -> "—"
+        points.size < 2 -> "—"
         trendDelta > 0 -> "+$trendDelta%"
         else -> "$trendDelta%"
     }
     val deltaColor = when {
-        sessions.size < 2 -> PendingGrey
+        points.size < 2 -> PendingGrey
         trendDelta >= 0 -> CorrectGreen
         else -> WrongRed
     }
+    val unitLabel = if (isDailySeries) strings.daysUnit else strings.gamesUnit
 
     GameCard(
         modifier = Modifier
@@ -534,9 +700,9 @@ private fun AccuracyTrendCard(
                         fontWeight = FontWeight.Bold,
                         color = TextDark
                     )
-                    if (sessions.isNotEmpty()) {
+                    if (points.isNotEmpty()) {
                         Text(
-                            text = "${sessions.size} ${strings.gamesUnit} · $latestAcc% latest",
+                            text = "${points.size} $unitLabel · $latestAcc%",
                             style = MaterialTheme.typography.labelSmall,
                             color = PendingGrey
                         )
@@ -557,7 +723,7 @@ private fun AccuracyTrendCard(
                 }
             }
 
-            if (sessions.size < 2) {
+            if (points.size < 2) {
                 Text(
                     text = strings.noTrendDataHint,
                     style = MaterialTheme.typography.bodyMedium,
@@ -565,7 +731,7 @@ private fun AccuracyTrendCard(
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
             } else {
-                val values = sessions.map { it.accuracy.toFloat().coerceIn(0f, 100f) }
+                val values = points.map { it.accuracy.toFloat().coerceIn(0f, 100f) }
                 val minVal = (values.minOrNull()?.minus(10f) ?: 0f).coerceIn(0f, 80f)
                 val maxVal = 100f
                 val span = (maxVal - minVal).coerceAtLeast(20f)
@@ -657,125 +823,23 @@ private fun AccuracyTrendCard(
                     }
                 }
 
-                SessionTimeRangeFooter(first = sessions.first(), last = sessions.last())
-            }
-        }
-    }
-}
-
-@Composable
-private fun WpmProgressionCard(
-    strings: UiStrings,
-    sessions: List<GameSession>
-) {
-    val peakWpm = sessions.maxOfOrNull { it.wpm.toInt() } ?: 0
-
-    GameCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("wpm_history_card"),
-        contentPadding = 16.dp
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = strings.wpmHistoryTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = TextDark
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(PrimaryYellow.copy(alpha = 0.24f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "$peakWpm ${strings.wpmPrefix}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        text = points.first().label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PendingGrey
+                    )
+                    Text(
+                        text = points.last().label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PendingGrey
                     )
                 }
-            }
-
-            if (sessions.size < 2) {
-                Text(
-                    text = strings.noTrendDataHint,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PendingGrey,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
-            } else {
-                val values = sessions.map { it.wpm.toFloat().coerceAtLeast(0f) }
-                val maxWpm = (values.maxOrNull() ?: 60f).coerceAtLeast(20f)
-                val peakIdx = values.indices.maxByOrNull { values[it] } ?: -1
-
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(120.dp)
-                ) {
-                    val w = size.width
-                    val h = size.height
-                    val count = values.size
-                    val slotW = w / count.toFloat()
-                    val barW = (slotW * 0.62f).coerceIn(4.dp.toPx(), 20.dp.toPx())
-
-                    drawLine(
-                        color = Color(0xFFE0E0E0),
-                        start = Offset(0f, h),
-                        end = Offset(w, h),
-                        strokeWidth = 1.dp.toPx()
-                    )
-
-                    values.forEachIndexed { idx, wpmVal ->
-                        val frac = (wpmVal / maxWpm).coerceIn(0.06f, 1f)
-                        val barH = frac * (h - 8.dp.toPx())
-                        val x = idx * slotW + (slotW - barW) / 2f
-                        val y = h - barH
-                        val color = if (idx == peakIdx) PrimaryYellow else BlueGradientTop
-                        drawRoundRect(
-                            color = color,
-                            topLeft = Offset(x, y),
-                            size = Size(barW, barH),
-                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                        )
-                    }
-                }
-
-                SessionTimeRangeFooter(first = sessions.first(), last = sessions.last())
             }
         }
-    }
-}
-
-@Composable
-private fun SessionTimeRangeFooter(
-    first: GameSession,
-    last: GameSession
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = formatSessionDate(first.createdAt?.toDate()),
-            style = MaterialTheme.typography.labelSmall,
-            color = PendingGrey
-        )
-        Text(
-            text = formatSessionDate(last.createdAt?.toDate()),
-            style = MaterialTheme.typography.labelSmall,
-            color = PendingGrey
-        )
     }
 }
 
@@ -798,7 +862,7 @@ private fun RecentSessionRow(
         else -> strings.normalMode
     }
     val flag = AppLanguage.fromCode(session.language).flag
-    val dateLabel = formatSessionDate(session.createdAt?.toDate())
+    val dateLabel = formatSessionTime(session.createdAt?.toDate())
 
     GameCard(
         modifier = Modifier.fillMaxWidth(),
@@ -847,7 +911,7 @@ private fun RecentSessionRow(
             Text(
                 text = gradeEnum.name,
                 style = MaterialTheme.typography.headlineMedium,
-                fontFamily = FredokaFontFamily,
+                fontFamily = LocalPageFontFamily.current,
                 fontWeight = FontWeight.Bold,
                 color = gradeColor,
                 modifier = Modifier.padding(start = 10.dp)
@@ -863,13 +927,14 @@ private fun StatsFilterTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalAppCustomization.current.resolvedPrimaryColor()
     val bgColor by animateColorAsState(
-        targetValue = if (selected) PrimaryYellow else Color.Transparent,
+        targetValue = if (selected) accent else Color.Transparent,
         animationSpec = tween(durationMillis = 180),
         label = "stats_tab_bg"
     )
     val labelColor by animateColorAsState(
-        targetValue = if (selected) TextDark else TextOnBlue,
+        targetValue = if (selected) accent.autoContrastContentColor() else TextOnBlue,
         animationSpec = tween(durationMillis = 180),
         label = "stats_tab_text"
     )
@@ -892,9 +957,9 @@ private fun StatsFilterTab(
     }
 }
 
-private fun formatSessionDate(date: Date?): String {
+private fun formatSessionTime(date: Date?): String {
     if (date == null) return "—"
-    return SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(date)
+    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
 }
 
 private fun formatCompactCount(value: Long): String {

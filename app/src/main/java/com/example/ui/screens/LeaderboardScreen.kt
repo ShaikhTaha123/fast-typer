@@ -51,11 +51,14 @@ import com.example.ui.components.interactiveBounceClickable
 import com.example.ui.theme.BlueGradientTop
 import com.example.ui.theme.CorrectGreen
 import com.example.ui.theme.GradeGrey
+import com.example.ui.theme.LocalAppCustomization
 import com.example.ui.theme.PendingGrey
 import com.example.ui.theme.PrimaryYellow
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.TextOnBlue
 import com.example.ui.theme.WrongRed
+import com.example.ui.theme.autoContrastContentColor
+import com.example.ui.theme.resolvedPrimaryColor
 
 @Composable
 fun LeaderboardScreen(
@@ -308,13 +311,14 @@ private fun LeaderboardModeTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalAppCustomization.current.resolvedPrimaryColor()
     val bgColor by animateColorAsState(
-        targetValue = if (selected) PrimaryYellow else Color.Transparent,
+        targetValue = if (selected) accent else Color.Transparent,
         animationSpec = tween(durationMillis = 180),
         label = "lb_tab_bg"
     )
     val labelColor by animateColorAsState(
-        targetValue = if (selected) TextDark else TextOnBlue,
+        targetValue = if (selected) accent.autoContrastContentColor() else TextOnBlue,
         animationSpec = tween(durationMillis = 180),
         label = "lb_tab_text"
     )

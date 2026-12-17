@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.cloud.WordPack
 import com.example.cloud.WordPackKind
 import com.example.game.words.WordBank
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +27,8 @@ enum class Screen {
     LEADERBOARD,
     STATISTICS,
     DAILY_CHALLENGE,
-    DEVELOPER
+    DEVELOPER,
+    CUSTOMIZE
 }
 
 enum class GamePhase {
@@ -103,7 +105,8 @@ data class FastTyperUiState(
     val showSettingsModal: Boolean = false,
     val showUnlockOverlay: Boolean = false,
     val showLockedModeModal: Boolean = false,
-    val lockedShakeCounter: Int = 0
+    val lockedShakeCounter: Int = 0,
+    val customization: AppCustomization = AppCustomization.DEFAULT
 )
 
 class FastTyperViewModel @JvmOverloads constructor(
@@ -161,12 +164,16 @@ class FastTyperViewModel @JvmOverloads constructor(
             )
         ) {
             storage.setLastStreakNotifiedDate(todayKey)
-            NotificationHelper.showMissedStreakNotification(
-                context = getApplication(),
-                missedStreakCount = streakCount,
-                isDailyStreak = true,
-                strings = I18n.stringsFor(_uiState.value.language)
-            )
+            val app = getApplication<Application>()
+            val strings = I18n.stringsFor(_uiState.value.language)
+            viewModelScope.launch(Dispatchers.IO) {
+                NotificationHelper.showMissedStreakNotification(
+                    context = app,
+                    missedStreakCount = streakCount,
+                    isDailyStreak = true,
+                    strings = strings
+                )
+            }
         }
     }
 
@@ -181,7 +188,8 @@ class FastTyperViewModel @JvmOverloads constructor(
             bestNormal = storage.getBestScore(Mode.NORMAL),
             bestVeryFast = storage.getBestScore(Mode.VERY_FAST),
             badgeUnlocked = storage.getBadgeUnlocked(),
-            config = storage.getConfig()
+            config = storage.getConfig(),
+            customization = storage.getCustomization()
         )
     }
 
@@ -300,6 +308,44 @@ class FastTyperViewModel @JvmOverloads constructor(
     fun openDeveloperProfile() {
         sound.buttonTap()
         _uiState.update { it.copy(screen = Screen.DEVELOPER) }
+    }
+
+    fun openCustomizeStudio() {
+        sound.buttonTap()
+        _uiState.update { it.copy(screen = Screen.CUSTOMIZE) }
+    }
+
+    fun updateCustomization(next: AppCustomization): AppCustomization {
+        val clean = next.copy(clientUpdatedAtMs = System.currentTimeMillis()).sanitized()
+        storage.setCustomization(clean)
+        _uiState.update { it.copy(customization = clean) }
+        return clean
+    }
+
+    fun resetCustomization(): AppCustomization {
+        sound.buttonTap()
+        val clean = AppCustomization.DEFAULT.copy(clientUpdatedAtMs = System.currentTimeMillis())
+        storage.setCustomization(clean)
+        _uiState.update { it.copy(customization = clean) }
+        return clean
+    }
+
+    fun applyCloudCustomization(remote: AppCustomization) {
+        val cleanRemote = remote.sanitized()
+        val current = _uiState.value.customization
+        if (current.sameVisualsAs(cleanRemote)) {
+            if (cleanRemote.clientUpdatedAtMs > current.clientUpdatedAtMs) {
+                storage.setCustomization(cleanRemote)
+                _uiState.update { it.copy(customization = cleanRemote) }
+            }
+            return
+        }
+        val shouldAdopt = current.clientUpdatedAtMs == 0L ||
+            cleanRemote.clientUpdatedAtMs >= current.clientUpdatedAtMs
+        if (shouldAdopt) {
+            storage.setCustomization(cleanRemote)
+            _uiState.update { it.copy(customization = cleanRemote) }
+        }
     }
 
     fun setActiveCustomPack(pack: WordPack?) {
@@ -606,12 +652,16 @@ class FastTyperViewModel @JvmOverloads constructor(
                 val brokenStreak = g.streak
                 if (brokenStreak >= 1 && !streakMissedInRoundNotified) {
                     streakMissedInRoundNotified = true
-                    NotificationHelper.showMissedStreakNotification(
-                        context = getApplication(),
-                        missedStreakCount = brokenStreak.toLong(),
-                        isDailyStreak = false,
-                        strings = I18n.stringsFor(lang)
-                    )
+                    val app = getApplication<Application>()
+                    val strings = I18n.stringsFor(lang)
+                    viewModelScope.launch(Dispatchers.IO) {
+                        NotificationHelper.showMissedStreakNotification(
+                            context = app,
+                            missedStreakCount = brokenStreak.toLong(),
+                            isDailyStreak = false,
+                            strings = strings
+                        )
+                    }
                 }
                 g = g.copy(
                     total = g.total + 1,

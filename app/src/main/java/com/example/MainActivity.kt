@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +42,7 @@ import com.example.cloud.UiState
 import com.example.cloud.attemptAutoSignIn
 import com.example.cloud.authStateFlow
 import com.example.cloud.signOutUser
+import com.example.game.AppPage
 import com.example.game.DailyChallengeProvider
 import com.example.game.FastTyperViewModel
 import com.example.game.GamePhase
@@ -58,6 +60,7 @@ import com.example.ui.modals.ResultSharePreviewModal
 import com.example.ui.modals.SettingsModal
 import com.example.ui.modals.UnlockOverlay
 import com.example.ui.screens.CloudAuthGateScreen
+import com.example.ui.screens.CustomizeStudioScreen
 import com.example.ui.screens.DailyChallengeScreen
 import com.example.ui.screens.DeveloperProfileScreen
 import com.example.ui.screens.GameScreen
@@ -70,6 +73,9 @@ import com.example.ui.theme.FastTyperTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,9 +85,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
-            FastTyperTheme {
-                FastTyperApp()
-            }
+            FastTyperApp()
         }
     }
 }
@@ -91,44 +95,63 @@ fun FastTyperApp(
     viewModel: FastTyperViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val strings = I18n.stringsFor(state.language)
+    val strings = remember(state.language) { I18n.stringsFor(state.language) }
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
     val scope = rememberCoroutineScope()
 
     val auth = remember { Firebase.auth }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val authFlow = remember(auth) { auth.authStateFlow() }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var welcomeBannerInfo by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { _ -> }
-
-    LaunchedEffect(Unit) {
-        NotificationHelper.createNotificationChannels(context)
-        NotificationHelper.scheduleDailyInactivityAndStreakCheck(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    val triggerAutoSignIn = remember(context, credentialManager, scope, auth) {
+        {
+            if (auth.currentUser == null) {
+                attemptAutoSignIn(
+                    context = context,
+                    credentialManager = credentialManager,
+                    onAuthSuccess = {},
+                    onUnauthenticated = {},
+                    scope = scope
+                )
             }
         }
-        val cm = CredentialManager.create(context)
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = cm,
-            onAuthSuccess = {},
-            onUnauthenticated = {},
-            scope = scope
-        )
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        triggerAutoSignIn()
+    }
+
+    LaunchedEffect(Unit) {
+        // Wait for the initial window frame sync to settle before invoking Binder IPCs
+        // or opening system permission/credential windows.
+        withFrameNanos { }
+        withFrameNanos { }
+        withContext(Dispatchers.IO) {
+            NotificationHelper.createNotificationChannels(appContext)
+            NotificationHelper.scheduleDailyInactivityAndStreakCheck(appContext)
+        }
+        delay(350L)
+        val needsNotificationPrompt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsNotificationPrompt) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            triggerAutoSignIn()
+        }
     }
 
     LaunchedEffect(welcomeBannerInfo) {
         if (welcomeBannerInfo != null) {
-            kotlinx.coroutines.delay(4500L)
+            delay(4500L)
             welcomeBannerInfo = null
         }
     }
@@ -146,66 +169,74 @@ fun FastTyperApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val user = currentUser
-    if (user == null) {
-        FastTyperShell(
-            viewModel = viewModel,
-            state = state,
-            strings = strings,
-            cloudViewModel = null,
-            welcomeBannerInfo = welcomeBannerInfo,
-            onDismissWelcomeBanner = { welcomeBannerInfo = null },
-            onSignOut = {}
-        )
-    } else {
-        val uid = user.uid
-        val displayName = user.displayName?.takeIf { it.isNotBlank() }
-            ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
-            ?: "Player"
-
-        LaunchedEffect(uid) {
-            if (viewModel.checkAndConsumeSignInWelcome(uid)) {
-                welcomeBannerInfo = displayName to user.email
-                NotificationHelper.showSignInWelcomeNotification(
-                    context = context,
-                    displayName = displayName,
-                    email = user.email,
-                    strings = strings
-                )
-            }
-        }
-
-        key(uid) {
-            val cloudVm: CloudViewModel = viewModel(
-                key = uid,
-                factory = viewModelFactory {
-                    initializer {
-                        val app = checkNotNull(this[APPLICATION_KEY])
-                        val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                        CloudViewModel(
-                            repository = CloudRepository(db),
-                            currentUserId = uid,
-                            defaultDisplayName = displayName
-                        )
-                    }
-                }
-            )
+    val activePage = remember(state.screen) { AppPage.fromScreen(state.screen) }
+    FastTyperTheme(
+        customization = state.customization,
+        activePage = activePage
+    ) {
+        val user = currentUser
+        if (user == null) {
             FastTyperShell(
                 viewModel = viewModel,
                 state = state,
                 strings = strings,
-                cloudViewModel = cloudVm,
+                cloudViewModel = null,
                 welcomeBannerInfo = welcomeBannerInfo,
                 onDismissWelcomeBanner = { welcomeBannerInfo = null },
-                onSignOut = {
-                    val cm = CredentialManager.create(context)
-                    viewModel.clearSignInWelcome()
-                    welcomeBannerInfo = null
-                    viewModel.setActiveCustomPack(null)
-                    viewModel.goToMenu()
-                    signOutUser(cm, scope)
-                }
+                onSignOut = {}
             )
+        } else {
+            val uid = user.uid
+            val displayName = user.displayName?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                ?: "Player"
+
+            LaunchedEffect(uid) {
+                if (viewModel.checkAndConsumeSignInWelcome(uid)) {
+                    val email = user.email
+                    welcomeBannerInfo = displayName to email
+                    withContext(Dispatchers.IO) {
+                        NotificationHelper.showSignInWelcomeNotification(
+                            context = appContext,
+                            displayName = displayName,
+                            email = email,
+                            strings = strings
+                        )
+                    }
+                }
+            }
+
+            key(uid) {
+                val cloudVm: CloudViewModel = viewModel(
+                    key = uid,
+                    factory = viewModelFactory {
+                        initializer {
+                            val app = checkNotNull(this[APPLICATION_KEY])
+                            val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
+                            CloudViewModel(
+                                repository = CloudRepository(db),
+                                currentUserId = uid,
+                                defaultDisplayName = displayName
+                            )
+                        }
+                    }
+                )
+                FastTyperShell(
+                    viewModel = viewModel,
+                    state = state,
+                    strings = strings,
+                    cloudViewModel = cloudVm,
+                    welcomeBannerInfo = welcomeBannerInfo,
+                    onDismissWelcomeBanner = { welcomeBannerInfo = null },
+                    onSignOut = {
+                        viewModel.clearSignInWelcome()
+                        welcomeBannerInfo = null
+                        viewModel.setActiveCustomPack(null)
+                        viewModel.goToMenu()
+                        signOutUser(credentialManager, scope)
+                    }
+                )
+            }
         }
     }
 }
@@ -225,6 +256,17 @@ private fun FastTyperShell(
     var sharePreviewResult by remember { mutableStateOf<GameResult?>(null) }
 
     if (cloudViewModel != null) {
+        val shellLifecycleOwner = LocalLifecycleOwner.current
+        DisposableEffect(shellLifecycleOwner, cloudViewModel) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    cloudViewModel.refreshTodayDateKeyAndPurge()
+                }
+            }
+            shellLifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { shellLifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+
         val packsState by cloudViewModel.wordPacksState.collectAsStateWithLifecycle()
         LaunchedEffect(packsState) {
             val success = packsState as? UiState.Success
@@ -241,6 +283,22 @@ private fun FastTyperShell(
                     streakCount = progress.currentStreak,
                     lastCompletedDate = progress.lastCompletedDate
                 )
+            }
+        }
+
+        val userThemeState by cloudViewModel.userThemeState.collectAsStateWithLifecycle()
+        var hasSyncedInitialTheme by remember(cloudViewModel.currentUserId) { mutableStateOf(false) }
+        LaunchedEffect(userThemeState, cloudViewModel.currentUserId) {
+            val success = userThemeState as? UiState.Success ?: return@LaunchedEffect
+            val remote = success.data
+            if (remote != null) {
+                viewModel.applyCloudCustomization(remote.toAppCustomization())
+                hasSyncedInitialTheme = true
+            } else if (!hasSyncedInitialTheme) {
+                hasSyncedInitialTheme = true
+                if (!state.customization.isDefault()) {
+                    cloudViewModel.saveUserTheme(state.customization, immediate = true)
+                }
             }
         }
 
@@ -293,6 +351,7 @@ private fun FastTyperShell(
                         bestVeryFast = state.bestVeryFast,
                         activePackName = state.activeCustomPack?.name,
                         lockedShakeCounter = state.lockedShakeCounter,
+                        onOpenCustomizeStudio = viewModel::openCustomizeStudio,
                         onOpenDeveloperProfile = viewModel::openDeveloperProfile,
                         onStartMode = viewModel::startGame,
                         onLockedTap = viewModel::onLockedModeTapped,
@@ -456,13 +515,20 @@ private fun FastTyperShell(
                             onAuthSuccess = {}
                         )
                     } else {
+                        LaunchedEffect(Unit) {
+                            cloudViewModel.refreshTodayDateKeyAndPurge()
+                        }
                         val summaryState by cloudViewModel.statsSummaryState.collectAsStateWithLifecycle()
                         val sessionsState by cloudViewModel.gameSessionsState.collectAsStateWithLifecycle()
+                        val dailyStatsState by cloudViewModel.dailyStatsState.collectAsStateWithLifecycle()
+                        val activeDateKey by cloudViewModel.activeDateKey.collectAsStateWithLifecycle()
 
                         StatisticsScreen(
                             strings = strings,
                             summaryState = summaryState,
                             sessionsState = sessionsState,
+                            dailyStatsState = dailyStatsState,
+                            activeDateKey = activeDateKey,
                             onButtonTap = viewModel::onButtonTap,
                             onSignOut = onSignOut,
                             onBack = viewModel::goToMenu
@@ -479,9 +545,9 @@ private fun FastTyperShell(
                         )
                     } else {
                         LaunchedEffect(Unit) {
-                            cloudViewModel.refreshTodayDateKey()
+                            cloudViewModel.refreshTodayDateKeyAndPurge()
                         }
-                        val todayKey = DailyChallengeProvider.todayDateKey()
+                        val todayKey by cloudViewModel.activeDateKey.collectAsStateWithLifecycle()
                         val preset = remember(todayKey, state.language) {
                             DailyChallengeProvider.presetForDate(todayKey, state.language)
                         }
@@ -510,6 +576,22 @@ private fun FastTyperShell(
                         onBack = viewModel::goToMenu
                     )
                 }
+                Screen.CUSTOMIZE -> {
+                    CustomizeStudioScreen(
+                        customization = state.customization,
+                        strings = strings,
+                        onButtonTap = viewModel::onButtonTap,
+                        onUpdateCustomization = { next, immediate ->
+                            val saved = viewModel.updateCustomization(next)
+                            cloudViewModel?.saveUserTheme(saved, immediate = immediate)
+                        },
+                        onResetCustomization = {
+                            val reset = viewModel.resetCustomization()
+                            cloudViewModel?.saveUserTheme(reset, immediate = true)
+                        },
+                        onBack = viewModel::goToMenu
+                    )
+                }
             }
 
             if (state.screen == Screen.GAME && state.game.phase == GamePhase.PAUSED) {
@@ -521,25 +603,35 @@ private fun FastTyperShell(
             }
 
             if (state.showLanguageModal) {
-                LanguageModal(
-                    currentLanguage = state.language,
-                    strings = strings,
-                    onSelect = viewModel::selectLanguage,
-                    onClose = viewModel::closeLanguageModal
-                )
+                FastTyperTheme(
+                    customization = state.customization,
+                    activePage = AppPage.SETTINGS
+                ) {
+                    LanguageModal(
+                        currentLanguage = state.language,
+                        strings = strings,
+                        onSelect = viewModel::selectLanguage,
+                        onClose = viewModel::closeLanguageModal
+                    )
+                }
             }
 
             if (state.showSettingsModal) {
-                SettingsModal(
-                    config = state.config,
-                    clickSoundProfile = state.clickSoundProfile,
-                    strings = strings,
-                    onButtonTap = viewModel::onButtonTap,
-                    onPreviewClickSound = viewModel::previewClickSound,
-                    onSave = viewModel::saveConfig,
-                    onResetDefault = viewModel::resetConfigToDefault,
-                    onClose = viewModel::closeSettingsModal
-                )
+                FastTyperTheme(
+                    customization = state.customization,
+                    activePage = AppPage.SETTINGS
+                ) {
+                    SettingsModal(
+                        config = state.config,
+                        clickSoundProfile = state.clickSoundProfile,
+                        strings = strings,
+                        onButtonTap = viewModel::onButtonTap,
+                        onPreviewClickSound = viewModel::previewClickSound,
+                        onSave = viewModel::saveConfig,
+                        onResetDefault = viewModel::resetConfigToDefault,
+                        onClose = viewModel::closeSettingsModal
+                    )
+                }
             }
 
             if (state.showUnlockOverlay) {

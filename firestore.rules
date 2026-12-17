@@ -13,6 +13,64 @@ service cloud.firestore {
       return k is string && k.size() == 10 && k.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
+    function isValidHexColor(c) {
+      return c is string && c.size() == 7 && c.matches('^#[0-9A-F]{6}$');
+    }
+
+    function isValidHttpsImageUrlOrEmpty(u) {
+      return u is string &&
+             u.size() <= 1000 &&
+             (u == '' ||
+              (u.matches('^https://[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}(:[0-9]{1,5})?([/?#].*)?$') &&
+               !u.matches('.*\\s.*') &&
+               !u.matches('^https://(localhost|127\\.|10\\.|192\\.168\\.|169\\.254\\.|0\\.).*')));
+    }
+
+    function isValidFontId(f) {
+      return f is string && f in [
+        'fredoka', 'nunito', 'quicksand', 'varela_round', 'comfortaa',
+        'poppins', 'inter', 'outfit', 'plus_jakarta_sans', 'montserrat',
+        'space_grotesk', 'raleway', 'syne', 'bebas_neue', 'righteous',
+        'bungee', 'orbitron', 'playfair_display', 'merriweather', 'lora',
+        'pacifico', 'caveat', 'jetbrains_mono', 'space_mono', 'press_start_2p'
+      ];
+    }
+
+    function isValidUserThemeConfig(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             isValidHttpsImageUrlOrEmpty(data.backgroundImageUrl) &&
+             data.backgroundPresetId is string &&
+             data.backgroundPresetId in ['animated', 'ocean', 'sunset', 'midnight', 'emerald', 'aurora', 'berry', 'espresso', 'rose'] &&
+             data.backgroundDim is int &&
+             data.backgroundDim >= 0 &&
+             data.backgroundDim <= 85 &&
+             data.backgroundBlur is int &&
+             data.backgroundBlur >= 0 &&
+             data.backgroundBlur <= 100 &&
+             isValidHexColor(data.primaryButtonHex) &&
+             isValidHexColor(data.secondaryButtonHex) &&
+             data.buttonColorOverrides is map &&
+             data.buttonColorOverrides.size() <= 12 &&
+             data.buttonColorOverrides.keys().hasOnly([
+               'play', 'very_fast', 'daily', 'language', 'settings', 'word_packs',
+               'leaderboard', 'statistics', 'dev', 'restart', 'share', 'menu_back'
+             ]) &&
+             isValidFontId(data.globalFontId) &&
+             data.pageFontOverrides is map &&
+             data.pageFontOverrides.size() <= 10 &&
+             data.pageFontOverrides.keys().hasOnly([
+               'menu', 'game', 'results', 'daily', 'stats',
+               'leaderboard', 'word_packs', 'settings', 'developer', 'customize'
+             ]) &&
+             data.buttonCornerId is string &&
+             data.buttonCornerId in ['sharp', 'soft', 'rounded', 'pill'] &&
+             data.cardOpacity is int &&
+             data.cardOpacity >= 55 &&
+             data.cardOpacity <= 100 &&
+             isValidHexColor(data.typingAccentHex);
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -113,6 +171,57 @@ service cloud.firestore {
              data.veryFastGames is int &&
              data.veryFastGames >= 0 &&
              data.veryFastGames <= 1000000;
+    }
+
+    function isValidDailyPerformanceStat(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             isValidDateKey(data.dateKey) &&
+             data.games is int &&
+             data.games >= 0 &&
+             data.games <= 10000 &&
+             data.sumWpm is int &&
+             data.sumWpm >= 0 &&
+             data.sumWpm <= 5000000 &&
+             data.bestWpm is int &&
+             data.bestWpm >= 0 &&
+             data.bestWpm <= 500 &&
+             data.sumAccuracy is int &&
+             data.sumAccuracy >= 0 &&
+             data.sumAccuracy <= 1000000 &&
+             data.bestAccuracy is int &&
+             data.bestAccuracy >= 0 &&
+             data.bestAccuracy <= 100 &&
+             data.totalLetters is int &&
+             data.totalLetters >= 0 &&
+             data.totalLetters <= 50000000 &&
+             data.bestLetters is int &&
+             data.bestLetters >= 0 &&
+             data.bestLetters <= 5000 &&
+             data.normalGames is int &&
+             data.normalGames >= 0 &&
+             data.normalGames <= 10000 &&
+             data.normalSumWpm is int &&
+             data.normalSumWpm >= 0 &&
+             data.normalSumWpm <= 5000000 &&
+             data.normalBestWpm is int &&
+             data.normalBestWpm >= 0 &&
+             data.normalBestWpm <= 500 &&
+             data.normalSumAccuracy is int &&
+             data.normalSumAccuracy >= 0 &&
+             data.normalSumAccuracy <= 1000000 &&
+             data.veryFastGames is int &&
+             data.veryFastGames >= 0 &&
+             data.veryFastGames <= 10000 &&
+             data.veryFastSumWpm is int &&
+             data.veryFastSumWpm >= 0 &&
+             data.veryFastSumWpm <= 5000000 &&
+             data.veryFastBestWpm is int &&
+             data.veryFastBestWpm >= 0 &&
+             data.veryFastBestWpm <= 500 &&
+             data.veryFastSumAccuracy is int &&
+             data.veryFastSumAccuracy >= 0 &&
+             data.veryFastSumAccuracy <= 1000000;
     }
 
     function isValidDailyChallengeProgress(data) {
@@ -249,6 +358,36 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(statId) && statId == 'summary' && request.auth.uid == userId;
     }
 
+    match /users/{userId}/daily_stats/{dateKey} {
+      allow get: if isSignedIn() && isValidDateKey(dateKey) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidDateKey(dateKey) &&
+                       request.auth.uid == userId &&
+                       incoming().dateKey == dateKey &&
+                       incoming().keys().hasAll(['userId', 'dateKey', 'games', 'sumWpm', 'bestWpm', 'sumAccuracy', 'bestAccuracy', 'totalLetters', 'bestLetters', 'normalGames', 'normalSumWpm', 'normalBestWpm', 'normalSumAccuracy', 'veryFastGames', 'veryFastSumWpm', 'veryFastBestWpm', 'veryFastSumAccuracy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'dateKey', 'games', 'sumWpm', 'bestWpm', 'sumAccuracy', 'bestAccuracy', 'totalLetters', 'bestLetters', 'normalGames', 'normalSumWpm', 'normalBestWpm', 'normalSumAccuracy', 'veryFastGames', 'veryFastSumWpm', 'veryFastBestWpm', 'veryFastSumAccuracy', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidDailyPerformanceStat(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidDateKey(dateKey) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().dateKey == existing().dateKey &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidDailyPerformanceStat(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['games', 'sumWpm', 'bestWpm', 'sumAccuracy', 'bestAccuracy', 'totalLetters', 'bestLetters', 'normalGames', 'normalSumWpm', 'normalBestWpm', 'normalSumAccuracy', 'veryFastGames', 'veryFastSumWpm', 'veryFastBestWpm', 'veryFastSumAccuracy', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidDateKey(dateKey) && request.auth.uid == userId;
+    }
+
     match /users/{userId}/daily_challenge/{docId} {
       allow get: if isSignedIn() && isValidId(docId) && docId == 'progress' && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
@@ -307,6 +446,51 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['themeTitle', 'letters', 'wpm', 'accuracy', 'grade', 'streakCountHit', 'streakBonusPoints', 'streakMultiplierBonus', 'totalRewardPoints', 'completedAllWords', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidDateKey(dateKey) && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/settings/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && docId == 'theme' && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(docId) &&
+                       docId == 'theme' &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'backgroundImageUrl', 'backgroundPresetId', 'backgroundDim',
+                         'backgroundBlur', 'primaryButtonHex', 'secondaryButtonHex',
+                         'buttonColorOverrides', 'globalFontId', 'pageFontOverrides',
+                         'buttonCornerId', 'cardOpacity', 'typingAccentHex', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'backgroundImageUrl', 'backgroundPresetId', 'backgroundDim',
+                         'backgroundBlur', 'primaryButtonHex', 'secondaryButtonHex',
+                         'buttonColorOverrides', 'globalFontId', 'pageFontOverrides',
+                         'buttonCornerId', 'cardOpacity', 'typingAccentHex', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserThemeConfig(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(docId) &&
+                       docId == 'theme' &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserThemeConfig(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'backgroundImageUrl', 'backgroundPresetId', 'backgroundDim',
+                         'backgroundBlur', 'primaryButtonHex', 'secondaryButtonHex',
+                         'buttonColorOverrides', 'globalFontId', 'pageFontOverrides',
+                         'buttonCornerId', 'cardOpacity', 'typingAccentHex', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(docId) && docId == 'theme' && request.auth.uid == userId;
     }
 
     match /leaderboard/{entryId} {

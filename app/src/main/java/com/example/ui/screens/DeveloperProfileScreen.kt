@@ -14,7 +14,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +47,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,13 +63,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.game.UiStrings
@@ -79,7 +76,8 @@ import com.example.ui.components.AnimatedIconButton
 import com.example.ui.components.interactiveBounceClickable
 import com.example.ui.theme.CardShadow
 import com.example.ui.theme.CardWhite
-import com.example.ui.theme.FredokaFontFamily
+import com.example.ui.theme.LocalAppCustomization
+import com.example.ui.theme.LocalPageFontFamily
 import com.example.ui.theme.PrimaryYellow
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.TextOnBlue
@@ -94,6 +92,16 @@ object DeveloperIdentity {
     const val LINKEDIN_URL = "https://www.linkedin.com/in/imshaikhtaha/"
 }
 
+private val AvatarHaloBrush = Brush.sweepGradient(
+    colors = listOf(
+        PrimaryYellow,
+        Color(0xFFF64F59),
+        Color(0xFFC471ED),
+        Color(0xFF12C2E9),
+        PrimaryYellow
+    )
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DeveloperProfileScreen(
@@ -104,6 +112,7 @@ fun DeveloperProfileScreen(
 ) {
     BackHandler { onBack() }
 
+    val pageFont = LocalPageFontFamily.current
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 
@@ -126,7 +135,7 @@ fun DeveloperProfileScreen(
     }
 
     val haloTransition = rememberInfiniteTransition(label = "dev_avatar_halo")
-    val haloAngle by haloTransition.animateFloat(
+    val haloAngleState = haloTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -229,23 +238,28 @@ fun DeveloperProfileScreen(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { rotationZ = haloAngle }
+                    .graphicsLayer { rotationZ = haloAngleState.value }
             ) {
                 drawCircle(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(
-                            PrimaryYellow,
-                            Color(0xFFF64F59),
-                            Color(0xFFC471ED),
-                            Color(0xFF12C2E9),
-                            PrimaryYellow
-                        )
-                    ),
+                    brush = AvatarHaloBrush,
                     radius = size.minDimension / 2f - 2.dp.toPx(),
                     style = Stroke(width = 4.dp.toPx())
                 )
             }
 
+            val localAvatarRequest = remember(context) {
+                ImageRequest.Builder(context)
+                    .data(R.drawable.dev_profile_photo)
+                    .size(360, 360)
+                    .build()
+            }
+            val remoteAvatarRequest = remember(context) {
+                ImageRequest.Builder(context)
+                    .data(DeveloperIdentity.PHOTO_URL)
+                    .size(360, 360)
+                    .crossfade(true)
+                    .build()
+            }
             Box(
                 modifier = Modifier
                     .size(110.dp)
@@ -254,39 +268,23 @@ fun DeveloperProfileScreen(
                     .border(2.5.dp, Color.White.copy(alpha = 0.90f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                SubcomposeAsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(DeveloperIdentity.PHOTO_URL)
-                        .crossfade(true)
-                        .build(),
+                AsyncImage(
+                    model = localAvatarRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                )
+                AsyncImage(
+                    model = remoteAvatarRequest,
                     contentDescription = DeveloperIdentity.NAME,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(CircleShape),
-                    loading = {
-                        Image(
-                            painter = painterResource(id = R.drawable.dev_profile_photo),
-                            contentDescription = DeveloperIdentity.NAME,
-                            contentScale = ContentScale.Crop,
-                            alignment = Alignment.TopCenter,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    },
-                    error = {
-                        Image(
-                            painter = painterResource(id = R.drawable.dev_profile_photo),
-                            contentDescription = DeveloperIdentity.NAME,
-                            contentScale = ContentScale.Crop,
-                            alignment = Alignment.TopCenter,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    }
+                        .clip(CircleShape)
                 )
             }
 
@@ -313,7 +311,7 @@ fun DeveloperProfileScreen(
 
         Text(
             text = DeveloperIdentity.NAME,
-            fontFamily = FredokaFontFamily,
+            fontFamily = pageFont,
             fontWeight = FontWeight.Bold,
             fontSize = 30.sp,
             color = TextOnBlue,
@@ -418,7 +416,7 @@ fun DeveloperProfileScreen(
                 iconContent = {
                     Text(
                         text = "in",
-                        fontFamily = FredokaFontFamily,
+                        fontFamily = pageFont,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 22.sp,
                         color = Color.White
@@ -509,11 +507,12 @@ private fun LinktreePlatformCard(
                 .background(CardShadow)
         )
 
+        val cardAlpha = (LocalAppCustomization.current.cardOpacity / 100f).coerceIn(0.55f, 1f)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(cardShape)
-                .background(CardWhite)
+                .background(CardWhite.copy(alpha = cardAlpha))
                 .border(1.5.dp, Color.White.copy(alpha = 0.85f), cardShape)
                 .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically

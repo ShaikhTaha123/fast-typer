@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -44,6 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cloud.DailyRewardOutcome
 import com.example.cloud.GoogleSignInButton
+import com.example.game.ButtonRole
+import com.example.game.ButtonTarget
+import com.example.game.CustomizationValidator
 import com.example.game.GameResult
 import com.example.game.GradeLetter
 import com.example.game.UiStrings
@@ -53,8 +58,9 @@ import com.example.ui.components.SecondaryGameButton
 import com.example.ui.components.interactiveBounceClickable
 import com.example.ui.theme.BlueGradientTop
 import com.example.ui.theme.CorrectGreen
-import com.example.ui.theme.FredokaFontFamily
 import com.example.ui.theme.GradeGrey
+import com.example.ui.theme.LocalAppCustomization
+import com.example.ui.theme.LocalPageFontFamily
 import com.example.ui.theme.PendingGrey
 import com.example.ui.theme.PrimaryYellow
 import com.example.ui.theme.SecondaryBorder
@@ -62,6 +68,9 @@ import com.example.ui.theme.TextDark
 import com.example.ui.theme.TextOnBlue
 import com.example.ui.theme.TitleShadowBlue
 import com.example.ui.theme.WrongRed
+import com.example.ui.theme.autoContrastContentColor
+import com.example.ui.theme.resolvedButtonColor
+import com.example.ui.theme.resolvedCornerRadiusDp
 
 @Composable
 fun ResultsScreen(
@@ -81,6 +90,9 @@ fun ResultsScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler { onMenu() }
+
+    val customization = LocalAppCustomization.current
+    val pageFont = LocalPageFontFamily.current
 
     val dropY = remember { Animatable(-40f) }
     val dropAlpha = remember { Animatable(0f) }
@@ -126,7 +138,7 @@ fun ResultsScreen(
             Text(
                 text = headerTitle,
                 style = TextStyle(
-                    fontFamily = FredokaFontFamily,
+                    fontFamily = pageFont,
                     fontWeight = FontWeight.Bold,
                     fontSize = headerSize,
                     lineHeight = 38.sp,
@@ -138,7 +150,7 @@ fun ResultsScreen(
             Text(
                 text = headerTitle,
                 style = TextStyle(
-                    fontFamily = FredokaFontFamily,
+                    fontFamily = pageFont,
                     fontWeight = FontWeight.Bold,
                     fontSize = headerSize,
                     lineHeight = 38.sp,
@@ -200,7 +212,7 @@ fun ResultsScreen(
                     Text(
                         text = result.grade.name,
                         style = TextStyle(
-                            fontFamily = FredokaFontFamily,
+                            fontFamily = pageFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = 64.sp,
                             color = gradeColor
@@ -310,15 +322,17 @@ fun ResultsScreen(
                         if (isSubmittingScore) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
-                                color = TextDark,
+                                color = LocalContentColor.current,
                                 strokeWidth = 2.5.dp
                             )
                         } else {
+                            val isDefaultSecondary = customization.secondaryButtonHex ==
+                                CustomizationValidator.DEFAULT_SECONDARY_HEX
                             Text(
                                 text = if (scoreSubmitted) strings.scoreSubmitted else strings.submitToLeaderboard,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (scoreSubmitted) CorrectGreen else TextDark
+                                color = if (scoreSubmitted && isDefaultSecondary) CorrectGreen else LocalContentColor.current
                             )
                         }
                     }
@@ -335,45 +349,63 @@ fun ResultsScreen(
             PrimaryGameButton(
                 onClick = onRestart,
                 minHeight = 56.dp,
+                buttonTarget = ButtonTarget.RESTART,
                 modifier = Modifier.testTag("restart_button")
             ) {
                 Text(
                     text = strings.restart,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = TextDark
+                    color = LocalContentColor.current
                 )
             }
 
             SecondaryGameButton(
                 onClick = onMenu,
                 minHeight = 56.dp,
+                buttonTarget = ButtonTarget.MENU_BACK,
                 modifier = Modifier.testTag("results_menu_button")
             ) {
                 Text(
                     text = strings.menu,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = TextDark
+                    color = LocalContentColor.current
                 )
             }
 
             // Bottom Image Share Logo Pill
+            val hasShareOverride = customization.buttonColorOverrides.containsKey(ButtonTarget.SHARE.id)
+            val shareAccent = customization.resolvedButtonColor(ButtonTarget.SHARE, ButtonRole.PRIMARY)
+            val shareAccentContent = shareAccent.autoContrastContentColor()
+            val shareShape = RoundedCornerShape(customization.resolvedCornerRadiusDp().coerceAtMost(28.dp))
+            val sharePillBg = if (hasShareOverride) shareAccent else Color.White.copy(alpha = 0.16f)
+            val sharePillBorder = if (hasShareOverride) {
+                shareAccentContent.copy(alpha = 0.28f)
+            } else {
+                Color.White.copy(alpha = 0.34f)
+            }
+            val shareTitleColor = if (hasShareOverride) shareAccentContent else TextOnBlue
+            val shareSubtitleColor = if (hasShareOverride) {
+                shareAccentContent.copy(alpha = 0.78f)
+            } else {
+                TextOnBlue.copy(alpha = 0.78f)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp)
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(shareShape)
                     .interactiveBounceClickable(hoverScale = 1.03f, pressScale = 0.94f) {
                         onButtonTap()
                         onShareImage()
                     }
-                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f))
+                    .background(sharePillBg)
                     .border(
                         width = 1.5.dp,
-                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.34f),
-                        shape = RoundedCornerShape(18.dp)
+                        color = sharePillBorder,
+                        shape = shareShape
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .testTag("share_result_image_button"),
@@ -384,13 +416,13 @@ fun ResultsScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(PrimaryYellow),
+                        .background(if (hasShareOverride) shareAccentContent.copy(alpha = 0.16f) else shareAccent),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Image,
                         contentDescription = strings.shareResultImage,
-                        tint = TextDark,
+                        tint = shareAccentContent,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -400,19 +432,19 @@ fun ResultsScreen(
                         text = strings.shareResultImage,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = TextOnBlue
+                        color = shareTitleColor
                     )
                     Text(
                         text = "Instagram · Snapchat · WhatsApp · Telegram",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextOnBlue.copy(alpha = 0.78f),
+                        color = shareSubtitleColor,
                         maxLines = 1
                     )
                 }
                 Icon(
                     imageVector = Icons.Rounded.Share,
                     contentDescription = strings.shareNow,
-                    tint = PrimaryYellow,
+                    tint = if (hasShareOverride) shareAccentContent else shareAccent,
                     modifier = Modifier.size(22.dp)
                 )
             }

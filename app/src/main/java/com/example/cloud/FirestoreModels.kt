@@ -119,3 +119,77 @@ data class DailyChallengeRun(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class DailyPerformanceStat(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val dateKey: String = "",
+    val games: Long = 0L,
+    val sumWpm: Long = 0L,
+    val bestWpm: Long = 0L,
+    val sumAccuracy: Long = 0L,
+    val bestAccuracy: Long = 0L,
+    val totalLetters: Long = 0L,
+    val bestLetters: Long = 0L,
+    val normalGames: Long = 0L,
+    val normalSumWpm: Long = 0L,
+    val normalBestWpm: Long = 0L,
+    val normalSumAccuracy: Long = 0L,
+    val veryFastGames: Long = 0L,
+    val veryFastSumWpm: Long = 0L,
+    val veryFastBestWpm: Long = 0L,
+    val veryFastSumAccuracy: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun avgWpm(): Int = roundedAvg(sumWpm, games)
+    fun avgAccuracy(): Int = roundedAvg(sumAccuracy, games)
+    fun normalAvgWpm(): Int = roundedAvg(normalSumWpm, normalGames)
+    fun normalAvgAccuracy(): Int = roundedAvg(normalSumAccuracy, normalGames)
+    fun veryFastAvgWpm(): Int = roundedAvg(veryFastSumWpm, veryFastGames)
+    fun veryFastAvgAccuracy(): Int = roundedAvg(veryFastSumAccuracy, veryFastGames)
+
+    private fun roundedAvg(sum: Long, count: Long): Int =
+        if (count > 0L) ((sum + count / 2L) / count).toInt() else 0
+}
+
+@Keep
+@IgnoreExtraProperties
+data class UserThemeConfig(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val backgroundImageUrl: String = "",
+    val backgroundPresetId: String = com.example.game.BackgroundPreset.ANIMATED.id,
+    val backgroundDim: Long = 24L,
+    val backgroundBlur: Long = 0L,
+    val primaryButtonHex: String = com.example.game.CustomizationValidator.DEFAULT_PRIMARY_HEX,
+    val secondaryButtonHex: String = com.example.game.CustomizationValidator.DEFAULT_SECONDARY_HEX,
+    val buttonColorOverrides: Map<String, String> = emptyMap(),
+    val globalFontId: String = com.example.game.AppFont.FREDOKA.id,
+    val pageFontOverrides: Map<String, String> = emptyMap(),
+    val buttonCornerId: String = com.example.game.ButtonCornerStyle.ROUNDED.id,
+    val cardOpacity: Long = 100L,
+    val typingAccentHex: String = com.example.game.CustomizationValidator.DEFAULT_TYPING_ACCENT_HEX,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toAppCustomization(): com.example.game.AppCustomization = com.example.game.AppCustomization(
+        backgroundImageUrl = backgroundImageUrl,
+        backgroundPresetId = backgroundPresetId,
+        backgroundDim = backgroundDim.toInt(),
+        backgroundBlur = backgroundBlur.toInt(),
+        primaryButtonHex = primaryButtonHex,
+        secondaryButtonHex = secondaryButtonHex,
+        buttonColorOverrides = buttonColorOverrides,
+        globalFontId = globalFontId,
+        pageFontOverrides = pageFontOverrides,
+        buttonCornerId = buttonCornerId,
+        cardOpacity = cardOpacity.toInt(),
+        typingAccentHex = typingAccentHex,
+        clientUpdatedAtMs = updatedAt?.toDate()?.time ?: 0L
+    ).sanitized()
+}
+
+
+

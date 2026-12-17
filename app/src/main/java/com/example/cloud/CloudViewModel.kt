@@ -3,17 +3,21 @@ package com.example.cloud
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.game.AppCustomization
 import com.example.game.AppLanguage
 import com.example.game.DailyChallengeProvider
 import com.example.game.GradeLetter
 import com.example.game.Mode
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -95,7 +99,23 @@ class CloudViewModel(
             initialValue = UiState.Loading
         )
 
-    val gameSessionsState: StateFlow<UiState<List<GameSession>>> = repository.observeGameSessions(currentUserId)
+    private val _activeDailyDateKey = MutableStateFlow(DailyChallengeProvider.todayDateKey())
+    val activeDateKey: StateFlow<String> = _activeDailyDateKey.asStateFlow()
+
+    @Volatile
+    private var lastPurgedDateKey: String? = null
+    @Volatile
+    private var isPurging: Boolean = false
+
+    val gameSessionsState: StateFlow<UiState<List<GameSession>>> = combine(
+        repository.observeGameSessions(currentUserId),
+        _activeDailyDateKey
+    ) { sessions, todayKey ->
+        sessions.filter { session ->
+            val ts = session.createdAt
+            ts == null || DailyChallengeProvider.isSameLocalDay(ts.toDate().time, todayKey)
+        }
+    }
         .map<List<GameSession>, UiState<List<GameSession>>> { UiState.Success(it) }
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -105,6 +125,23 @@ class CloudViewModel(
             val rootError = firestoreError ?: error
             Log.w(TAG, "Error observing game sessions", rootError)
             emit(UiState.Error(rootError.message ?: "Failed to load session history"))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    val dailyStatsState: StateFlow<UiState<List<DailyPerformanceStat>>> = repository.observeDailyStats(currentUserId)
+        .map<List<DailyPerformanceStat>, UiState<List<DailyPerformanceStat>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            Log.w(TAG, "Error observing daily stats", rootError)
+            emit(UiState.Error(rootError.message ?: "Failed to load WPM history"))
         }
         .stateIn(
             scope = viewModelScope,
@@ -128,8 +165,6 @@ class CloudViewModel(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = UiState.Loading
         )
-
-    private val _activeDailyDateKey = MutableStateFlow(DailyChallengeProvider.todayDateKey())
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val todayDailyRunState: StateFlow<UiState<DailyChallengeRun?>> = _activeDailyDateKey
@@ -155,10 +190,55 @@ class CloudViewModel(
     private val _lastDailyRewardOutcome = MutableStateFlow<DailyRewardOutcome?>(null)
     val lastDailyRewardOutcome: StateFlow<DailyRewardOutcome?> = _lastDailyRewardOutcome.asStateFlow()
 
+    val userThemeState: StateFlow<UiState<UserThemeConfig?>> = repository.observeUserTheme(currentUserId)
+        .map<UserThemeConfig?, UiState<UserThemeConfig?>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            Log.w(TAG, "Error observing user theme", rootError)
+            emit(UiState.Error(rootError.message ?: "Failed to load theme settings"))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    private var themeSaveJob: Job? = null
+
+    init {
+        refreshTodayDateKeyAndPurge()
+        viewModelScope.launch {
+            while (true) {
+                val waitMs = DailyChallengeProvider.millisUntilNextMidnight() + 1_000L
+                delay(waitMs)
+                refreshTodayDateKeyAndPurge(force = true)
+            }
+        }
+    }
+
     fun refreshTodayDateKey() {
+        refreshTodayDateKeyAndPurge()
+    }
+
+    fun refreshTodayDateKeyAndPurge(force: Boolean = false) {
         val today = DailyChallengeProvider.todayDateKey()
-        if (_activeDailyDateKey.value != today) {
+        val dateChanged = _activeDailyDateKey.value != today
+        if (dateChanged) {
             _activeDailyDateKey.value = today
+        }
+        if (!force && !dateChanged && lastPurgedDateKey == today) return
+        if (isPurging) return
+        viewModelScope.launch {
+            isPurging = true
+            val result = repository.purgeExpiredGameSessions(currentUserId, today)
+            isPurging = false
+            if (result.isSuccess) {
+                lastPurgedDateKey = today
+            }
         }
     }
 
@@ -168,6 +248,15 @@ class CloudViewModel(
 
     fun setLeaderboardMode(mode: Mode) {
         _selectedLeaderboardMode.value = mode
+    }
+
+    fun saveUserTheme(customization: AppCustomization, immediate: Boolean = false) {
+        val clean = customization.sanitized()
+        themeSaveJob?.cancel()
+        themeSaveJob = viewModelScope.launch {
+            if (!immediate) delay(450L)
+            repository.saveUserTheme(currentUserId, clean)
+        }
     }
 
     fun recordCompletedGame(
@@ -182,6 +271,7 @@ class CloudViewModel(
         customPack: Boolean
     ) {
         viewModelScope.launch {
+            refreshTodayDateKeyAndPurge()
             repository.recordGameSession(
                 userId = currentUserId,
                 mode = mode,
@@ -192,7 +282,8 @@ class CloudViewModel(
                 grade = grade,
                 language = language,
                 custom = custom,
-                customPack = customPack
+                customPack = customPack,
+                dateKey = DailyChallengeProvider.todayDateKey()
             )
         }
     }
@@ -212,6 +303,7 @@ class CloudViewModel(
     ) {
         viewModelScope.launch {
             _isSaving.value = true
+            refreshTodayDateKeyAndPurge()
             repository.recordGameSession(
                 userId = currentUserId,
                 mode = Mode.DAILY_CHALLENGE,
@@ -222,7 +314,8 @@ class CloudViewModel(
                 grade = grade,
                 language = language,
                 custom = false,
-                customPack = false
+                customPack = false,
+                dateKey = dateKey
             )
             val result = repository.recordDailyChallengeCompletion(
                 userId = currentUserId,

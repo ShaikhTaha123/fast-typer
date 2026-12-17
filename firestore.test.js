@@ -345,6 +345,10 @@ test("GameSession & StatsSummary: owner can create/query sessions and update sum
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("game_sessions").get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("stats").doc("summary").get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("game_sessions").doc("sess_1").delete());
+
+  // Owner can delete own expired session during daily midnight cleanup
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("game_sessions").orderBy("createdAt", "asc").limit(500).get());
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("game_sessions").doc("sess_1").delete());
 });
 
 test("DailyChallenge: owner can record progress & daily runs; cross-user, unauth, invalid dateKey, and tampered payloads fail", async () => {
@@ -487,4 +491,286 @@ test("DailyChallenge: owner can record progress & daily runs; cross-user, unauth
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("daily_runs").doc("2026-12-16").get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("daily_runs").doc("2026-12-16").delete());
 });
+
+test("DailyPerformanceStat: owner can create/query/update daily_stats; unauth, cross-user, bad dateKey, future timestamps, and tampered fields fail", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = new Date(Date.now() - 10000);
+
+  const validPayload = (dateKey, overrides = {}) => ({
+    userId: ALICE_UID,
+    dateKey,
+    games: 2,
+    sumWpm: 170,
+    bestWpm: 92,
+    sumAccuracy: 192,
+    bestAccuracy: 98,
+    totalLetters: 420,
+    bestLetters: 230,
+    normalGames: 1,
+    normalSumWpm: 78,
+    normalBestWpm: 78,
+    normalSumAccuracy: 94,
+    veryFastGames: 1,
+    veryFastSumWpm: 92,
+    veryFastBestWpm: 92,
+    veryFastSumAccuracy: 98,
+    createdAt: created,
+    updatedAt: created,
+    ...overrides,
+  });
+
+  // Unauthenticated reads/writes fail
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("daily_stats").get());
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-17").set(validPayload("2026-12-17")));
+
+  // Empty ordered list succeeds for owner (matches observeDailyStats query)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").orderBy("dateKey", "desc").limit(180).get()
+  );
+
+  // Valid create succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-17").set(validPayload("2026-12-17"))
+  );
+
+  // Valid partial update succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-17").update({
+      games: 3,
+      sumWpm: 270,
+      bestWpm: 100,
+      sumAccuracy: 291,
+      bestAccuracy: 99,
+      totalLetters: 670,
+      bestLetters: 250,
+      normalGames: 2,
+      normalSumWpm: 178,
+      normalBestWpm: 100,
+      normalSumAccuracy: 193,
+      veryFastGames: 1,
+      veryFastSumWpm: 92,
+      veryFastBestWpm: 92,
+      veryFastSumAccuracy: 98,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Immutable createdAt, userId, dateKey mutations rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-17").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-17").update({
+      userId: BOB_UID,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-17").update({
+      dateKey: "2026-12-18",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Ghost field & @DocumentId 'id' rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-16").set(
+      validPayload("2026-12-16", { id: "2026-12-16" })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-16").set(
+      validPayload("2026-12-16", { extraField: true })
+    )
+  );
+
+  // Malformed or mismatched dateKey rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("not-a-date").set(
+      validPayload("not-a-date")
+    )
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-15").set(
+      validPayload("2026-12-16")
+    )
+  );
+
+  // Future timestamp & out-of-bounds bestWpm rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-15").set(
+      validPayload("2026-12-15", { createdAt: new Date(Date.now() + 60000) })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-15").set(
+      validPayload("2026-12-15", { bestWpm: 999 })
+    )
+  );
+
+  // Cross-user read/write/delete rejected
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("daily_stats").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-17").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-17").delete());
+
+  // Owner delete succeeds
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("daily_stats").doc("2026-12-17").delete());
+});
+
+test("UserThemeConfig: owner can save/read theme; unauth, cross-user, unsafe URLs, bad hex/keys, and tampered fields fail", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = new Date(Date.now() - 10000);
+
+  const validTheme = (overrides = {}) => ({
+    userId: ALICE_UID,
+    backgroundImageUrl: "",
+    backgroundPresetId: "animated",
+    backgroundDim: 24,
+    backgroundBlur: 0,
+    primaryButtonHex: "#FFC107",
+    secondaryButtonHex: "#FFFFFF",
+    buttonColorOverrides: {},
+    globalFontId: "fredoka",
+    pageFontOverrides: {},
+    buttonCornerId: "rounded",
+    cardOpacity: 100,
+    typingAccentHex: "#43A047",
+    createdAt: created,
+    updatedAt: created,
+    ...overrides,
+  });
+
+  // Unauthenticated access denied
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").get());
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").set(validTheme()));
+
+  // Owner can read missing theme doc (matches observeUserTheme)
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").get());
+
+  // Arbitrary docId rejected
+  await assertFails(aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("other").set(validTheme()));
+
+  // Valid create with empty maps succeeds
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").set(validTheme()));
+
+  // Valid partial update with HTTPS wallpaper, button & page overrides succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      backgroundImageUrl: "https://images.unsplash.com/photo-12345?auto=format&fit=crop",
+      backgroundPresetId: "midnight",
+      backgroundDim: 45,
+      backgroundBlur: 30,
+      primaryButtonHex: "#06B6D4",
+      secondaryButtonHex: "#1E293B",
+      buttonColorOverrides: { play: "#EC4899", settings: "#334155" },
+      globalFontId: "jetbrains_mono",
+      pageFontOverrides: { menu: "bebas_neue", game: "space_mono" },
+      buttonCornerId: "pill",
+      cardOpacity: 82,
+      typingAccentHex: "#1565C0",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Unsafe URL schemes / localhost / private IP rejected
+  for (const badUrl of [
+    "http://example.com/bg.jpg",
+    "javascript:alert(1)",
+    "file:///etc/passwd",
+    "data:image/png;base64,AAA",
+    "https://localhost/bg.jpg",
+    "https://127.0.0.1/bg.jpg",
+    "https://192.168.1.10/bg.jpg",
+    "https://169.254.169.254/latest/meta-data",
+    "https://example.com/has space.jpg",
+    "https://user:pass@example.com/bg.jpg",
+  ]) {
+    await assertFails(
+      aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+        backgroundImageUrl: badUrl,
+        updatedAt: new Date(Date.now() - 500),
+      })
+    );
+  }
+
+  // Invalid hex color, unknown font, unknown override key, out-of-bounds sliders rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      primaryButtonHex: "red",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      globalFontId: "comic_sans_unknown",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      buttonColorOverrides: { hacked_btn: "#FFFFFF" },
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      pageFontOverrides: { unknown_page: "fredoka" },
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      backgroundDim: 99,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      cardOpacity: 10,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Immutable createdAt / userId, future timestamp, and ghost/id field rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      userId: BOB_UID,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").update({
+      extraField: "nope",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Cross-user read/write/delete denied
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").set(validTheme({ userId: BOB_UID })));
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").delete());
+
+  // Owner delete succeeds
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("settings").doc("theme").delete());
+});
+
+
 

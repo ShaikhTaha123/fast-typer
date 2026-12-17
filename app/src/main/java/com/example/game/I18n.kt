@@ -149,7 +149,18 @@ data class UiStrings(
     val devInstagramSubtitle: String,
     val devLinkedinSubtitle: String,
     val devVibeFooter: String,
-    val devShareBioDesc: String
+    val devShareBioDesc: String,
+    val resetsAtMidnightTag: String,
+    val noGamesTodayTitle: String,
+    val noGamesTodayBody: String,
+    val wpmProgressTitle: String,
+    val rangeToday: String,
+    val rangeAll: String,
+    val avgLabel: String,
+    val peakLabel: String,
+    val tapInspectHint: String,
+    val customizeStudioTitle: String,
+    val customizeStudioDesc: String
 )
 
 object I18n {
@@ -303,7 +314,18 @@ object I18n {
         devInstagramSubtitle = "@imtaha.0 · Behind the scenes & vibe",
         devLinkedinSubtitle = "in/imshaikhtaha · Connect & collaborate",
         devVibeFooter = "Crafted with Vibe Coding ⚡ Fast Typer",
-        devShareBioDesc = "Share profile"
+        devShareBioDesc = "Share profile",
+        resetsAtMidnightTag = "Today · Resets 12 AM",
+        noGamesTodayTitle = "No games played today yet",
+        noGamesTodayBody = "Recent games automatically clear every day at 12:00 AM. Your lifetime stats and WPM history stay saved.",
+        wpmProgressTitle = "WPM Progress Over Time",
+        rangeToday = "Today",
+        rangeAll = "All",
+        avgLabel = "Avg",
+        peakLabel = "Peak",
+        tapInspectHint = "Tap to inspect",
+        customizeStudioTitle = "Theme Studio",
+        customizeStudioDesc = "Customize wallpaper, buttons, and fonts"
     )
 
     private val es = UiStrings(
@@ -455,7 +477,18 @@ object I18n {
         devInstagramSubtitle = "@imtaha.0 · Detrás de cámaras y vibra",
         devLinkedinSubtitle = "in/imshaikhtaha · Conecta y colabora",
         devVibeFooter = "Creado con Vibe Coding ⚡ Fast Typer",
-        devShareBioDesc = "Compartir perfil"
+        devShareBioDesc = "Compartir perfil",
+        resetsAtMidnightTag = "Hoy · Reinicia 00:00",
+        noGamesTodayTitle = "Aún no jugaste hoy",
+        noGamesTodayBody = "Las partidas recientes se borran cada día a las 12:00 AM. Tus estadísticas totales y el historial de PPM se conservan.",
+        wpmProgressTitle = "Progreso de PPM",
+        rangeToday = "Hoy",
+        rangeAll = "Todo",
+        avgLabel = "Media",
+        peakLabel = "Pico",
+        tapInspectHint = "Toca para ver",
+        customizeStudioTitle = "Estudio de Tema",
+        customizeStudioDesc = "Personaliza fondo, botones y fuentes"
     )
 
     private val fr = UiStrings(
@@ -607,7 +640,18 @@ object I18n {
         devInstagramSubtitle = "@imtaha.0 · Coulisses & lifestyle",
         devLinkedinSubtitle = "in/imshaikhtaha · Réseau & collaborations",
         devVibeFooter = "Créé avec Vibe Coding ⚡ Fast Typer",
-        devShareBioDesc = "Partager le profil"
+        devShareBioDesc = "Partager le profil",
+        resetsAtMidnightTag = "Auj. · Reset minuit",
+        noGamesTodayTitle = "Aucune partie aujourd'hui",
+        noGamesTodayBody = "Les parties récentes sont effacées chaque jour à minuit (00:00). Vos stats globales et l'historique MPM restent enregistrés.",
+        wpmProgressTitle = "Évolution MPM",
+        rangeToday = "Auj.",
+        rangeAll = "Tout",
+        avgLabel = "Moy.",
+        peakLabel = "Pic",
+        tapInspectHint = "Appuyez pour voir",
+        customizeStudioTitle = "Studio de Thème",
+        customizeStudioDesc = "Personnaliser fond, boutons et polices"
     )
 
     private val de = UiStrings(
@@ -759,7 +803,18 @@ object I18n {
         devInstagramSubtitle = "@imtaha.0 · Einblicke & Vibes",
         devLinkedinSubtitle = "in/imshaikhtaha · Vernetzen & Austauschen",
         devVibeFooter = "Gebaut mit Vibe Coding ⚡ Fast Typer",
-        devShareBioDesc = "Profil teilen"
+        devShareBioDesc = "Profil teilen",
+        resetsAtMidnightTag = "Heute · Reset 00:00",
+        noGamesTodayTitle = "Heute noch keine Spiele",
+        noGamesTodayBody = "Letzte Spiele werden täglich um 00:00 Uhr automatisch gelöscht. Deine Gesamtstatistik und der WPM-Verlauf bleiben erhalten.",
+        wpmProgressTitle = "WPM-Verlauf",
+        rangeToday = "Heute",
+        rangeAll = "Alle",
+        avgLabel = "Ø",
+        peakLabel = "Max",
+        tapInspectHint = "Tippen für Details",
+        customizeStudioTitle = "Design-Studio",
+        customizeStudioDesc = "Hintergrund, Buttons und Schriften anpassen"
     )
 
     private val it = UiStrings(
@@ -911,7 +966,18 @@ object I18n {
         devInstagramSubtitle = "@imtaha.0 · Dietro le quinte e stile",
         devLinkedinSubtitle = "in/imshaikhtaha · Connettiti e collabora",
         devVibeFooter = "Creato con Vibe Coding ⚡ Fast Typer",
-        devShareBioDesc = "Condividi profilo"
+        devShareBioDesc = "Condividi profilo",
+        resetsAtMidnightTag = "Oggi · Reset 00:00",
+        noGamesTodayTitle = "Nessuna partita oggi",
+        noGamesTodayBody = "Le partite recenti vengono cancellate ogni giorno a mezzanotte. Le statistiche totali e lo storico PPM restano salvati.",
+        wpmProgressTitle = "Andamento PPM",
+        rangeToday = "Oggi",
+        rangeAll = "Tutto",
+        avgLabel = "Media",
+        peakLabel = "Picco",
+        tapInspectHint = "Tocca per dettagli",
+        customizeStudioTitle = "Studio Tema",
+        customizeStudioDesc = "Personalizza sfondo, pulsanti e font"
     )
 
     private val pt = UiStrings(
@@ -1063,7 +1129,18 @@ object I18n {
         devInstagramSubtitle = "@imtaha.0 · Bastidores e estilo",
         devLinkedinSubtitle = "in/imshaikhtaha · Conecte-se e colabore",
         devVibeFooter = "Feito com Vibe Coding ⚡ Fast Typer",
-        devShareBioDesc = "Compartilhar perfil"
+        devShareBioDesc = "Compartilhar perfil",
+        resetsAtMidnightTag = "Hoje · Zera 00:00",
+        noGamesTodayTitle = "Nenhum jogo hoje",
+        noGamesTodayBody = "Os jogos recentes são apagados automaticamente todos os dias à meia-noite. Suas estatísticas totais e o histórico de PPM ficam salvos.",
+        wpmProgressTitle = "Evolução de PPM",
+        rangeToday = "Hoje",
+        rangeAll = "Tudo",
+        avgLabel = "Média",
+        peakLabel = "Pico",
+        tapInspectHint = "Toque para ver",
+        customizeStudioTitle = "Estúdio de Tema",
+        customizeStudioDesc = "Personalize fundo, botões e fontes"
     )
 
     fun stringsFor(language: AppLanguage): UiStrings = when (language) {

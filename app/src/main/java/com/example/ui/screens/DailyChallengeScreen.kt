@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Stars
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +58,7 @@ import com.example.ui.components.GameCard
 import com.example.ui.components.PrimaryGameButton
 import com.example.ui.theme.BlueGradientTop
 import com.example.ui.theme.CorrectGreen
-import com.example.ui.theme.FredokaFontFamily
+import com.example.ui.theme.LocalPageFontFamily
 import com.example.ui.theme.PendingGrey
 import com.example.ui.theme.PrimaryYellow
 import com.example.ui.theme.SecondaryBorder
@@ -323,7 +324,7 @@ fun DailyChallengeScreen(
                         Text(
                             text = preset.title,
                             style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = FredokaFontFamily,
+                            fontFamily = LocalPageFontFamily.current,
                             fontWeight = FontWeight.Bold,
                             color = TextDark
                         )
@@ -435,7 +436,7 @@ fun DailyChallengeScreen(
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = strings.startDailyChallenge,
-                tint = TextDark,
+                tint = LocalContentColor.current,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -444,7 +445,7 @@ fun DailyChallengeScreen(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
-                color = TextDark
+                color = LocalContentColor.current
             )
         }
 
@@ -487,7 +488,7 @@ private fun DailyStatTile(
         Text(
             text = value,
             style = MaterialTheme.typography.titleLarge,
-            fontFamily = FredokaFontFamily,
+            fontFamily = LocalPageFontFamily.current,
             fontWeight = FontWeight.Bold,
             color = TextDark
         )
